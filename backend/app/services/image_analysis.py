@@ -358,6 +358,7 @@ async def analyze_defect_image(
         if not is_road_infra:
             cv_result["category"] = "other"
             cv_result["visible_severity"] = "low"
+            cv_result["detected_regions"] = []
             vm["sub_type"] = "non_road_object"
             cv_result["confidence_score"] = round(max(0.70, min(0.95, 1.0 - r_sim)), 2)
             cv_result["visual_evidence"] = (
@@ -391,6 +392,8 @@ async def analyze_defect_image(
         else:
             cv_result["category"] = "surface_damage" if n_prob < 0.78 else "other"
             cv_result["visible_severity"] = "low" if n_prob >= 0.78 else "medium"
+            if n_prob >= 0.78:
+                cv_result["detected_regions"] = []
             vm["sub_type"] = "intact_or_minor_wear" if n_prob >= 0.78 else "surface_raveling"
             cv_result["confidence_score"] = round(max(0.60, n_prob), 2)
             cv_result["visual_evidence"] = (
