@@ -1,218 +1,208 @@
-# CivicPulse AI — Infrastructure Failure Intelligence Platform
+<div align="center">
 
-> **Core Promise:** Turn scattered infrastructure observations into consolidated, evidence-backed incidents that municipal teams can inspect, prioritize, and track through resolution.
+# CivicPulse AI
 
-CivicPulse AI is an enterprise-grade AI infrastructure operations platform initially configured for road defects (potholes, surface ravelling, and pavement fissures) across **Bengaluru, India**.
+### AI-Powered Road Infrastructure Failure Intelligence, GeoProof Verification & Municipal Operations Platform
 
-It is **NOT** a simple citizen complaint form; it is an intelligent operations layer that correlates duplicate reports, preserves verifiable location provenance through **GeoProof AI**, calculates explainable 5-factor risk priorities, and maintains strict human-in-the-loop authority for field verification and repair sign-off.
+[![Live Deployment](https://img.shields.io/badge/Live%20App-smvit--project.vercel.app-167C80?style=for-the-badge&logo=vercel&logoColor=white)](https://smvit-project.vercel.app/)
+[![ONNX Accuracy](https://img.shields.io/badge/ONNX%20Accuracy-98.81%25-39866A?style=for-the-badge&logo=onnx&logoColor=white)](#-ai--computer-vision-pipeline)
+[![Inference Speed](https://img.shields.io/badge/CPU%20Inference-1.52%20ms-3979B7?style=for-the-badge)](#-ai--computer-vision-pipeline)
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20PostgreSQL-172B3A?style=for-the-badge&logo=fastapi&logoColor=white)](#-tech-stack)
+[![React PWA](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite%20PWA-167C80?style=for-the-badge&logo=react&logoColor=white)](#-tech-stack)
+
+**Live Production App:** [https://smvit-project.vercel.app/](https://smvit-project.vercel.app/) &nbsp;|&nbsp; **Full Project Report:** [CivicPulse_AI_Complete_Project_Report.pdf](./CivicPulse_AI_Complete_Project_Report.pdf)
+
+> **Core Promise:** Turn scattered infrastructure observations into consolidated, evidence-backed incidents that municipal teams can inspect, prioritize, repair, and audit through verified closure.
+
+</div>
 
 ---
 
-## 1. System Architecture & Modules
+## Why CivicPulse AI?
 
+Traditional civic complaint portals act as passive grievance forms where duplicate reports pile up, GPS metadata is overwritten, priority is first-in-first-out, and contractors close tickets without visual proof. **CivicPulse AI** is built as an end-to-end municipal infrastructure operations engine for **Bengaluru road networks** (potholes, road cracks, surface damage, manhole depressions, and drainage defects) that enforces strict separation between:
+
+`Submitted Complaint` &rarr; `Detected Potential Defect` &rarr; `Corroborated Incident` &rarr; `Field-Verified Incident` &rarr; `Reported Repair` &rarr; `Verified Resolution`
+
+---
+
+## Architecture & Cloud Topology
+
+Both the **Vercel Serverless Python backend** and **Supabase PostgreSQL database** are co-located in **Mumbai, India** (`bom1` &harr; `ap-south-1`), with stateless inline JPEG persistence in PostgreSQL so uploaded evidence renders reliably across cold starts.
+
+```mermaid
+flowchart LR
+  subgraph Client["Client Layer (Mobile-First PWA)"]
+    UI["React 18 + Vite + Tailwind + Leaflet"]
+    IDB["IndexedDB Offline Drafts + Service Worker v2"]
+    COMP["Client Canvas Compression (>3.2 MB)"]
+  end
+
+  subgraph Edge["Vercel Edge (vercel.json Multi-Service)"]
+    RW1["/api/* -> backend (bom1)"]
+    RW2["/* -> frontend SPA"]
+  end
+
+  subgraph Backend["FastAPI + ML Engine (Python 3.12)"]
+    AUTH["JWT + bcrypt RBAC"]
+    ONNX["CivicPulse-MobileNetV3-RoadNet (ONNX 1.52ms)"]
+    GEO["GeoProof EXIF + SHA-256 + dHash"]
+    RISK["5-Factor Risk + INR Cost Estimator"]
+    SLA["Duplicate + 90-Day Repeat-Failure Tracker"]
+    CMP["Before/After Repair Comparator"]
+  end
+
+  subgraph Data["Persistence Layer (ap-south-1)"]
+    PG[("Supabase PostgreSQL\n10 Tables + Inline JPEG Bytes")]
+    OBJ["Optional Supabase Storage / S3 / R2"]
+  end
+
+  Client --> Edge
+  RW1 --> Backend
+  Backend --> PG
+  Backend -.-> OBJ
 ```
-CivicPulse-AI/
+
+---
+
+## 8-Stage Operational Workflow
+
+```mermaid
+flowchart LR
+  S1["1. DISCOVER\nCamera / Gallery + GPS"] --> S2["2. ANALYZE\nONNX + Pixel CV"]
+  S2 --> S3["3. CORRELATE\nDuplicates & 90d Repeat"]
+  S3 --> S4["4. VERIFY\nOperator Triage"]
+  S4 --> S5["5. PRIORITIZE\n5-Factor Risk + INR Cost"]
+  S5 --> S6["6. INSPECT\nField Verification"]
+  S6 --> S7["7. REPAIR\nAfter-Photo Proof"]
+  S7 --> S8["8. VERIFY RESOLUTION\nHuman Sign-Off & Audit"]
+```
+
+- **Never Auto-Closes:** Contractor/inspector repair uploads move incidents to `resolution_pending_review` and trigger automated before/after visual comparison. Only an authorized **Operator** or **Administrator** can verify and close an incident.
+
+---
+
+## Role-Isolated Interfaces & Access Credentials
+
+Production mode (`VITE_DEMO_MODE=false`) gates demo role switchers and protects privileged operations consoles with `<RoleGuard>` and server-side JWT role enforcement.
+
+| Role | Default Email | Password | Dedicated Workspace & Features |
+| :--- | :--- | :--- | :--- |
+| **Citizen** | `citizen@gmail.com` *(or **Register Account** / public intake)* | `Citizen@CivicPulse2026!` | Mobile bottom-tab portal (`Home`, `Report`, `Map`, `My Reports`, `Profile`), offline IndexedDB drafts, reference tracking |
+| **Field Inspector** | `inspector.kumar@bbmp.gov.in` | `Inspector@CivicPulse2026!` | Mobile inspector tabs (`Tasks`, `Map`, `Inspections`, `History`), work-order safety checklists, on-site verification & repair photo upload |
+| **Operator** | `operator@civicpulse.ai` | `Operator@CivicPulse2026!` | Operations console (`Overview`, `Incidents`, `Incident Map`, `Review Queue`, `Work Orders`, `Analytics`, `Operations Assistant`, `Settings`) |
+| **Administrator** | `admin@civicpulse.ai` *(Abhishek — Lead Director)* | `Admin@CivicPulse2026!` | Full Operations console + **Team Members** (`/users`) provisioning for 10+ staff accounts + live Risk Weight tuning |
+
+---
+
+## AI & Computer Vision Pipeline
+
+### 1. Custom Kaggle-Trained ONNX Model (`CivicPulse-MobileNetV3-RoadNet` v2.0.0)
+Trained offline via [`backend/train_pothole_model.py`](./backend/train_pothole_model.py) on **1,263 SHA-256 deduplicated real-world road images** (`sachinpatel21/pothole-image-dataset` + `atulyakumar98/pothole-detection-dataset`) and exported to a self-contained **3.83 MB** ONNX model ([`pothole_mobilenetv3.onnx`](./backend/app/ml_models/pothole_mobilenetv3.onnx)):
+
+| Metric | Measured Result | Details |
+| :--- | :---: | :--- |
+| **Validation Accuracy** | **98.81%** | Stratified 80/20 split across 1,263 unique images (36 duplicates removed) |
+| **Precision / Recall / F1** | **98.39% / 100.0% / 0.9919** | ROC-AUC: **0.9998** &middot; Confusion Matrix: `[[67, 3], [0, 183]]` |
+| **CPU Inference Latency** | **1.52 ms** (avg) | ~2.3–2.7 ms normal roads; ~16–23 ms potholes with batched 3&times;2 CNN crop boxes |
+| **OOD Road Segregation** | `r_sim >= 0.18` | Flags unrelated/non-road uploads (`non_road_scene`) to `needs_review` |
+
+### 2. Core Intelligence Engines
+- **GeoProof Evidence Pipeline:** Separates `photo_exif` (EXIF DMS GPS & capture timestamp) from `device_gps_at_capture`, `device_gps_at_submission`, and `manual_map_pin`; computes SHA-256 + 64-bit dHash and burns a tamper-evident watermark banner.
+- **5-Factor Risk Prioritization (Decoupled from Confidence):**
+  $$\text{Risk} = 0.35 \cdot \text{Severity} + 0.25 \cdot \text{Exposure} + 0.20 \cdot \text{Criticality} + 0.10 \cdot \text{Hazard} + 0.10 \cdot \text{Time Unresolved}$$
+- **Engineering Repair Cost Estimator:** Estimates defect footprint ($\text{m}^2$), recommended depth ($\text{mm}$), bituminous concrete/mix ($\text{kg}$), tack coat ($\text{L}$), crew size, and indicative INR budget (`₹`).
+- **Contractor SLA & 90-Day Repeat-Failure Tracking:** Automatically detects new defects within `35m` of a repair closed within the last `90 days`, boosts priority (`+12`), and scores division/contractor SLA reliability (`/100`) in **Analytics**.
+- **Read-Only Operations Assistant:** Executes deterministic SQL database tools to explain priority rankings, duplicate candidates, and pending repair audits.
+
+---
+
+## Live Production Benchmarks (`bom1` + Supabase)
+
+| Optimization | Endpoint | Before | After |
+| :--- | :--- | :---: | :---: |
+| Mumbai `bom1` co-location + 18 SQL queries collapsed to 1 | `GET /api/incidents/stats` | 5,325.6 ms | **464.9 ms** (&gt;11&times; faster) |
+| Eager `selectinload` (eliminated N+1) + `/thumbnail` list cards | `GET /api/incidents?limit=6` | 1,475.8 ms | **283.5 ms** (&gt;5&times; faster) |
+| Fast 1-query schema/user check (removed redundant cold-start DDL) | `GET /api/health` | 556.7 ms | **288.7 ms** |
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 18.3, TypeScript 5.6, Vite 6.0, Tailwind CSS 3.4, React Router 6.28, React Leaflet 4.2, Lucide Icons, IndexedDB + Service Worker PWA
+- **Backend:** Python 3.12, FastAPI 0.162, SQLAlchemy 2.1, Pydantic 2.14, `python-jose` (JWT), `passlib`/`bcrypt`, `httpx`
+- **ML / CV:** ONNX Runtime 1.32, NumPy, Pillow 13.0 *(PyTorch/Torchvision/KaggleHub offline training only)*
+- **Database & Hosting:** Supabase PostgreSQL (`psycopg2-binary`), SQLite fallback, Vercel Multi-Service (`vercel.json`)
+
+---
+
+## Repository Layout
+
+```text
+MINI-PROJECT/
 ├── backend/
 │   ├── app/
-│   │   ├── api/             # FastAPI REST endpoints (auth, reports, incidents, evidence, copilot, etc.)
-│   │   ├── core/            # Config, security (bcrypt/JWT), database session management
-│   │   ├── models/          # SQLAlchemy relational models & audit tables
-│   │   ├── schemas/         # Pydantic schemas & response validation contracts
-│   │   └── services/        # GeoProof AI, EXIF parser, risk calculator, state machine, copilot tools
-│   ├── storage/
-│   │   ├── originals/       # Immutable raw source photographs (SHA-256 verified)
-│   │   ├── annotated/       # GeoProof watermarked visual evidence derivatives
-│   │   └── thumbnails/      # Fast UI previews and map icons
-│   ├── tests/               # Pytest suite (EXIF, GeoProof, duplicates, risk, state transitions, API)
-│   ├── requirements.txt     # Python backend dependencies
-│   └── seed_demo.py         # 20 realistic Bengaluru synthetic incident scenarios & demo users
+│   │   ├── api/             # auth, reports, incidents, evidence, work_orders, location, copilot, audit, settings
+│   │   ├── core/            # config, database (+ auto schema migration), security, bootstrap
+│   │   ├── ml_models/       # pothole_mobilenetv3.onnx (3.83 MB) & model_metrics.json
+│   │   ├── models/          # 10 SQLAlchemy tables (Incident, EvidenceAsset, Assessment, WorkOrder, etc.)
+│   │   ├── schemas/         # Pydantic v2 contracts
+│   │   └── services/        # fast_vision_onnx, image_analysis, geoproof, exif_parser, cost_estimator,
+│   │                        # resolution_comparator, duplicate_detector, risk_calculator, storage_service
+│   ├── tests/               # 16 pytest unit & API tests (isolated temp DB)
+│   ├── train_pothole_model.py
+│   ├── requirements.txt     # Lightweight production dependencies (Vercel-ready)
+│   └── .env.example
 ├── frontend/
+│   ├── public/              # manifest.webmanifest, sw.js (v2), SVG PWA icons
 │   ├── src/
-│   │   ├── components/      # Badges, Leaflet map, Evidence Graph viewer, Audit timeline
-│   │   ├── context/         # AuthContext & 1-click evaluator role switcher
-│   │   ├── pages/           # Dashboard, Map, Queue, Details, Report Intake, Reviews, Work Orders, Copilot, Settings
-│   │   ├── services/        # API client & reverse-geocoding adapter
-│   │   └── types/           # TypeScript data interfaces
-│   ├── package.json
-│   └── vite.config.ts
-├── docker-compose.yml       # PostgreSQL with PostGIS container definition
-├── .env.example             # Environment configuration template
-├── start-dev.ps1            # Unified Windows PowerShell launcher
-└── README.md
+│   │   ├── components/      # Layout, Navbar, Sidebar, MapComponent, EvidenceGraphViewer, ImageCompareModal
+│   │   ├── context/         # AuthContext (JWT + VITE_DEMO_MODE), PWAContext (offline draft sync)
+│   │   ├── pages/           # Citizen, Field Inspector, Operator, and Admin views (16 pages)
+│   │   └── services/        # Typed API client & IndexedDB offlineDrafts store
+│   └── .env.example
+├── vercel.json              # Multi-service routing (/api/* -> backend, /* -> frontend)
+└── CivicPulse_AI_Complete_Project_Report.pdf
 ```
 
 ---
 
-## 2. Differentiating Core Capabilities
+## Local Setup & Testing
 
-### A. GeoProof AI (Dual Intake Paths)
-- **Path 1: Gallery Upload**: Reads EXIF metadata with Pillow, extracts DMS coordinates, converts to decimal degrees, and records claimed capture timestamps. If EXIF is absent, requests current device location labeled strictly as `uploader_location_at_submission`—**never** claiming it as the photo's historical capture location.
-- **Path 2: Camera Capture**: Uses browser Geolocation API with user permission, records horizontal accuracy radius ($\pm X$ metres), and marks provenance as `device_gps_at_capture`.
-- **Intake Hashing & Derivatives**: Computes a SHA-256 intake checksum and perceptual dHash for duplicate comparison. Generates a watermarked derivative with GPS coordinates, accuracy circle, address, and verification state. The original image remains unmodified.
-
-### B. Multi-Factor Duplicate Incident Detection
-Correlates incoming reports against existing incidents using:
-1. Spatial Proximity (Haversine / PostGIS ST_DWithin adjusted for GPS accuracy)
-2. Defect Category Match
-3. Perceptual Visual Image Similarity (dHash Hamming distance)
-4. Exact SHA-256 duplicate detection (repeated upload of identical photo)
-5. Description Jaccard text overlap
-
-*Crucial Rule:* Reports are suggested as candidate links for operator review; they are **never** automatically merged as fact or discarded.
-
-### C. Transparent 5-Factor Risk Prioritization Engine
-Calculates explainable urgency (0–100) using the project formula:
-$$\text{Risk Priority} = 0.35 \times \text{Severity} + 0.25 \times \text{Exposure} + 0.20 \times \text{Criticality} + 0.10 \times \text{Hazard} + 0.10 \times \text{Time Unresolved}$$
-- **Emergency Escalation:** Severe defects situated along arterial corridors (Outer Ring Road, Bellary Road) or near hospitals trigger an emergency escalation override.
-- **Evidence Confidence:** Calculated independently (Low, Medium, High) and **not** mathematically hidden inside the risk score.
-
-### D. Incident Lifecycle & Human Authority
-- Status Transitions: `candidate` $\rightarrow$ `needs_location` $\rightarrow$ `needs_review` $\rightarrow$ `corroborated` $\rightarrow$ `field_verified` $\rightarrow$ `assigned` $\rightarrow$ `in_progress` $\rightarrow$ `repair_claimed` $\rightarrow$ `resolution_pending_review` $\rightarrow$ `resolution_verified` $\rightarrow$ `closed`.
-- Enforces role-based permissions and records an append-only audit event for every transition.
-- **Repair Claim Rule:** A contractor uploading after-repair evidence triggers `resolution_pending_review`. It **never** auto-closes without authorized human sign-off.
-
-### E. AI Operations Copilot
-Controlled tool-calling assistant that queries the live database (listing high-risk incidents, comparing why one incident ranks above another, finding duplicates, and summarizing resolution review queues).
-
----
-
-## 3. Running Instructions (Windows PowerShell)
-
-### Prerequisites
-- Python 3.10+ (Tested on Python 3.11)
-- Node.js 18+ (Tested on Node.js v24)
-- Git
-
-### Fast Launch (Automated PowerShell Script)
-In Windows PowerShell at `d:\MINI-PROJECT`:
+### 1. Backend
 ```powershell
-.\start-dev.ps1
-```
-
-### Manual Step-by-Step Launch
-
-#### 1. Backend Setup & Startup
-Open a PowerShell terminal in `d:\MINI-PROJECT\backend`:
-```powershell
-# Create virtual environment (if not already created)
+cd backend
 python -m venv venv
-
-# Activate and install dependencies
 .\venv\Scripts\pip.exe install -r requirements.txt
-
-# Populate synthetic demo database (20 Bengaluru incidents & demo users)
-$env:PYTHONPATH="."
-.\venv\Scripts\python.exe seed_demo.py
-
-# Launch FastAPI server with hot-reload
+Copy-Item .env.example .env   # Configure DATABASE_URL or use local SQLite fallback
 .\venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-#### 2. Frontend Setup & Startup
-Open a second PowerShell terminal in `d:\MINI-PROJECT\frontend`:
+### 2. Frontend
 ```powershell
+cd frontend
 npm install
 npm run dev
 ```
 
-The frontend will be available at: **http://localhost:5173**  
-The backend Swagger API docs will be at: **http://127.0.0.1:8000/api/docs**
-
----
-
-## 4. Demo User Credentials & 1-Click Role Switcher
-
-For seamless evaluation, the top navigation bar includes an **Instant Role Switcher** dropdown. You can also sign in manually using:
-
-| Role | Email | Password | Full Name |
-| :--- | :--- | :--- | :--- |
-| **Operator** | `operator@civicpulse.ai` | `Operator@CivicPulse2026!` | Priya Sharma (Control Room Lead) |
-| **Field Inspector** | `inspector.kumar@bbmp.gov.in` | `Inspector@CivicPulse2026!` | Ramesh Babu (Ward Inspector) |
-| **Administrator** | `admin@civicpulse.ai` | `Admin@CivicPulse2026!` | Dr. Monish Kumar (Lead Director) |
-| **Citizen** | `citizen@gmail.com` | `Citizen@CivicPulse2026!` | Sunita Rao (Citizen Contributor) |
-
-*Note: Synthetic demo data is clearly marked across all screens and does not represent live municipal government records.*
-
----
-
-## 5. Google Gemini API Configuration (Optional)
-
-CivicPulse AI includes a fully functioning deterministic triage engine for road defects when offline. To enable live multimodal Gemini analysis:
-
-1. Obtain an API key from Google AI Studio.
-2. Set the environment variable in your terminal or backend `.env` file:
-   ```powershell
-   $env:GEMINI_API_KEY="your_actual_gemini_api_key_here"
-   ```
-3. Restart the backend server. The model will run with runtime `gemini-3.8-flash` via the official `google-genai` SDK.
-
----
-
-## 6. Verification & Test Results
-
-Run all backend unit and integration tests:
+### 3. Verification
 ```powershell
-cd d:\MINI-PROJECT\backend
-$env:PYTHONPATH="."
-.\venv\Scripts\pytest.exe -v
-```
-**Test Results:** 13/13 tests passing:
-- `test_health_check` (API operational)
-- `test_auth_login` (JWT token & role check)
-- `test_list_incidents` (Queue retrieval)
-- `test_incident_stats` (Dashboard KPI metrics)
-- `test_reverse_geocode_api` (Nominatim & offline GIS fallback)
-- `test_copilot_assistant` (Tool-calling synthesis)
-- `test_convert_dms_to_dd` (DMS rational coordinate conversion)
-- `test_missing_exif` (Safe handling of stripped metadata)
-- `test_sha256_computation` (Intake file integrity checksum)
-- `test_dhash_and_hamming_distance` (Perceptual near-duplicate image distance)
-- `test_watermark_overlay_generation` (Pillow GeoProof visual overlay)
-- `test_risk_formula_calculation` (5-factor formula & emergency escalation)
-- `test_valid_and_invalid_state_transitions` (State machine role enforcement)
+# Backend tests (16 passed)
+cd backend
+.\venv\Scripts\python.exe -m pytest -v
 
-Frontend build check:
-```powershell
-cd d:\MINI-PROJECT\frontend
+# Frontend TypeScript & production bundle
+cd ..\frontend
 npm run build
 ```
-**Build Result:** Built in 2.45s with 0 TypeScript errors.
 
 ---
 
-## 7. 5–7 Minute Evaluation Walkthrough
+## Vercel Deployment Notes
 
-1. **Overview Dashboard (`/`)**:
-   - Inspect live KPI cards (Total, Open, Critical, Awaiting Verification, Resolution Review).
-   - Review defect categories, risk priority distributions, and 7-day trend bars.
-2. **Interactive Map (`/map`)**:
-   - Filter by defect category (Potholes, Cracks) or status.
-   - Click markers to inspect popup thumbnails and accuracy radius circles across Bengaluru.
-3. **Public Reporting Portal & GeoProof (`/report`)**:
-   - Select **Upload from Gallery** or **Take a Photo**.
-   - Observe automatic EXIF extraction: GPS coordinates, timestamp, and address.
-   - If using a photo without GPS, observe the clear prompt requesting device location as *Uploader Location at Submission*, never fabricating historical capture coordinates.
-   - Adjust the pin on the interactive map.
-   - Submit report and observe the generated watermarked GeoProof derivative and unique incident reference number (`INF-XXXX`).
-4. **Duplicate Detection & Correlation**:
-   - Open incident `INF-1002` or `INF-1003` to view the duplicate candidate banner linking to `INF-1001` with match score and reasons (spatial proximity and identical image hash).
-5. **Incident Details & Evidence Graph (`/incidents/INF-1001`)**:
-   - Toggle between original raw image and watermarked derivative.
-   - Review 5-factor risk score contribution bars.
-   - Switch to the **Relational Evidence Graph** tab to explore connected nodes (Incident $\leftrightarrow$ Observation $\leftrightarrow$ Evidence Asset $\leftrightarrow$ Location $\leftrightarrow$ Assessment $\leftrightarrow$ Work Order).
-6. **Resolution Verification Gate**:
-   - Open Review Centre (`/reviews`) and switch to the **Resolution Review** tab.
-   - Select `INF-1007` (Whitefield Hope Farm Circle) where a contractor uploaded repair proof.
-   - As an authorized Operator or Admin, click **Verify & Close Incident** to formally close the case and record the audit entry.
-7. **AI Operations Copilot (`/copilot`)**:
-   - Click one of the quick prompts (e.g. *"Why is INF-1001 ranked higher than INF-1002?"* or *"Which five incidents need inspection first?"*).
-   - View the database tools executed, structured answer, citations, and suggested operational actions.
-
----
-
-## 8. Known Limitations
-
-- **Public Nominatim Geocoder:** Uses OpenStreetMap Nominatim with rate limiting and local caching. For production citywide scale, a dedicated enterprise geocoder or local tile server is recommended.
-- **EXIF Trust Limitation:** EXIF tags can be stripped or manipulated by third-party software. CivicPulse AI preserves provenance and distinguishes capture from upload location, requiring human field inspection for formal verification.
-- **Prototype Dataset:** 20 seeded records are synthetic demonstrations around Bengaluru, clearly marked as non-official municipal data.
-
+Configure the following server-side Environment Variables in **Vercel Project Settings**:
+- `DATABASE_URL` — PostgreSQL connection string (`postgresql://...`; automatically normalized to `postgresql+psycopg2://`)
+- `SECRET_KEY` — Strong random JWT signing key
+- `SEED_DEMO_DATA=false` — Pure real-world data mode
+- *(Optional)* `STORAGE_BACKEND=supabase` (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET`) or `s3` for external object storage; otherwise compact thumbnails and GeoProof derivatives persist directly in PostgreSQL.
+- *(Optional)* `OPENAI_API_KEY` / `GEMINI_API_KEY` for optional cloud multimodal enrichment alongside the primary local ONNX engine.
