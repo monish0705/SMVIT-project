@@ -70,16 +70,16 @@ export const IncidentDetails: React.FC = () => {
   const loadIncident = () => {
     if (!id) return;
     setLoading(true);
-    Promise.all([
-      api.getIncidentDetail(id),
-      api.getIncidentEvidenceGraph(id)
-    ])
-      .then(([inc, graph]) => {
+    api.getIncidentDetail(id)
+      .then((inc) => {
         setIncident(inc);
-        setGraphData(graph);
       })
       .catch(err => setFeedbackBanner({ type: 'err', text: err.message || 'Failed to load incident details.' }))
       .finally(() => setLoading(false));
+
+    api.getIncidentEvidenceGraph(id)
+      .then((graph) => setGraphData(graph))
+      .catch(() => undefined);
   };
 
   useEffect(() => {

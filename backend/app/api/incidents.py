@@ -344,7 +344,21 @@ def get_incident_detail(
     db: Session = Depends(get_db)
 ):
     """Retrieve full incident evidence package, AI assessments, duplicate candidate links, and audit trail."""
-    inc = db.query(Incident).filter((Incident.id == incident_id) | (Incident.incident_number == incident_id.upper())).first()
+    from sqlalchemy.orm import selectinload
+    from app.models.observation import Observation as ObsModel
+    inc = (
+        db.query(Incident)
+        .options(
+            selectinload(Incident.evidence_assets),
+            selectinload(Incident.observations).selectinload(ObsModel.evidence_assets),
+            selectinload(Incident.observations).selectinload(ObsModel.locations),
+            selectinload(Incident.assessments),
+            selectinload(Incident.work_orders),
+            selectinload(Incident.audit_events),
+        )
+        .filter((Incident.id == incident_id) | (Incident.incident_number == incident_id.upper()))
+        .first()
+    )
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found.")
 
