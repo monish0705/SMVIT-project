@@ -539,7 +539,7 @@ def seed_database():
             User(
                 email="admin@civicpulse.ai",
                 hashed_password=get_password_hash("Admin@CivicPulse2026!"),
-                full_name="Dr. Monish Kumar (Lead Director)",
+                full_name="Abhishek (Lead Director)",
                 role="admin",
                 organization="CivicPulse Operations HQ",
             ),

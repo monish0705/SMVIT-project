@@ -22,7 +22,7 @@ export const DEMO_CREDENTIALS: Record<UserRole, { email: string; pass: string; t
   admin: {
     email: 'admin@civicpulse.ai',
     pass: 'Admin@CivicPulse2026!',
-    title: 'Dr. Monish Kumar (Admin)'
+    title: 'Abhishek (Admin)'
   },
   operator: {
     email: 'operator@civicpulse.ai',
