@@ -294,6 +294,8 @@ async def submit_report(
         original_path=intake_asset["original_path"],
         annotated_path=intake_asset["annotated_path"],
         thumbnail_path=intake_asset["thumbnail_path"],
+        inline_thumbnail_b64=intake_asset.get("inline_thumbnail_b64"),
+        inline_annotated_b64=intake_asset.get("inline_annotated_b64"),
         sha256=intake_asset["sha256"],
         perceptual_hash=intake_asset["perceptual_hash"],
         mime_type=image.content_type or "image/jpeg",

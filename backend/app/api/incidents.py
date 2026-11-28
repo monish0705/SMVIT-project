@@ -689,6 +689,8 @@ async def upload_repair_resolution_evidence(
         original_path=asset_data["original_path"],
         annotated_path=asset_data["annotated_path"],
         thumbnail_path=asset_data["thumbnail_path"],
+        inline_thumbnail_b64=asset_data.get("inline_thumbnail_b64"),
+        inline_annotated_b64=asset_data.get("inline_annotated_b64"),
         sha256=asset_data["sha256"],
         perceptual_hash=asset_data["perceptual_hash"],
         mime_type=image.content_type or "image/jpeg",

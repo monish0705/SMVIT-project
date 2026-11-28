@@ -182,7 +182,17 @@ export const CitizenPortal: React.FC = () => {
 
         <div className="divide-y divide-[#DDE4EC]">
           {loading ? (
-            <div className="p-8 text-center text-xs text-[#5A6B7C]">Loading recent observations...</div>
+            <div className="p-4 space-y-3">
+              {[0, 1, 2].map((idx) => (
+                <div key={idx} className="flex items-center gap-3 animate-pulse">
+                  <div className="w-14 h-14 rounded-lg bg-slate-200 flex-shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3.5 bg-slate-200 rounded w-1/3" />
+                    <div className="h-3 bg-slate-100 rounded w-2/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : recentReports.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#5A6B7C]">No road issues reported yet.</div>
           ) : (
@@ -197,6 +207,18 @@ export const CitizenPortal: React.FC = () => {
                     <img
                       src={inc.annotated_image_url || inc.original_image_url}
                       alt={inc.incident_number}
+                      loading="lazy"
+                      onError={(e) => {
+                        const target = e.currentTarget;
+                        target.onerror = null;
+                        target.replaceWith(
+                          Object.assign(document.createElement('div'), {
+                            className:
+                              'w-14 h-14 rounded-lg bg-slate-100 border border-[#DDE4EC] flex items-center justify-center text-[10px] font-mono text-[#5A6B7C] flex-shrink-0',
+                            textContent: inc.incident_number,
+                          })
+                        );
+                      }}
                       className="w-14 h-14 rounded-lg object-cover bg-slate-100 border border-[#DDE4EC] flex-shrink-0"
                     />
                   ) : (

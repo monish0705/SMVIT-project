@@ -32,6 +32,8 @@ def ensure_schema_columns():
         ("incidents", "is_repeat_failure", "BOOLEAN DEFAULT 0" if database_url.startswith("sqlite") else "BOOLEAN DEFAULT FALSE"),
         ("incidents", "previous_incident_id", "VARCHAR(36)"),
         ("incidents", "repair_cost_estimate", "JSON"),
+        ("evidence_assets", "inline_thumbnail_b64", "TEXT"),
+        ("evidence_assets", "inline_annotated_b64", "TEXT"),
     ]
     with engine.begin() as conn:
         for table, col, ddl in alter_stmts:

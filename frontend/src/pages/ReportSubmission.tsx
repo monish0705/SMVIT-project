@@ -53,26 +53,72 @@ export const ReportSubmission: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
+  const compressLargeImageIfNeeded = async (file: File): Promise<File> => {
+    // Keep smaller files untouched so embedded EXIF GPS bytes remain intact.
+    if (file.size <= 3.2 * 1024 * 1024) return file;
+    return new Promise((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxDim = 1600;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const scale = maxDim / Math.max(width, height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(file);
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return resolve(file);
+            resolve(new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          0.85
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+  };
+
   const handleFileChange = async (file: File, mode: 'gallery' | 'camera') => {
     setErrorMsg(null);
     setDraftSavedNotice(null);
     setGeoError(null);
-    setSelectedFile(file);
     setCaptureMode(mode);
     setImagePreviewUrl(URL.createObjectURL(file));
 
+    // Start browser GPS immediately for camera mode in parallel (no waiting on metadata round-trip)
+    if (mode === 'camera') {
+      requestBrowserLocation('device_gps_at_capture');
+    }
+
+    const prepared = await compressLargeImageIfNeeded(file);
+    setSelectedFile(prepared);
+
     if (!navigator.onLine) {
-      if (mode === 'camera') {
-        requestBrowserLocation('device_gps_at_capture');
-      } else {
-        setLocationSource('unknown');
-      }
+      if (mode !== 'camera') setLocationSource('unknown');
+      return;
+    }
+
+    // For camera captures or oversized files, skip redundant upload precheck when GPS is already requested
+    if (mode === 'camera' && prepared !== file) {
       return;
     }
 
     setAnalyzingMetadata(true);
     try {
-      const preview = await api.precheckMetadata(file);
+      const preview = await api.precheckMetadata(prepared);
       setGeoProofData(preview);
 
       if (preview.exif_gps_found && preview.latitude && preview.longitude) {
@@ -80,15 +126,11 @@ export const ReportSubmission: React.FC = () => {
         setLongitude(preview.longitude);
         setLocationSource('photo_exif');
         setAddressLabel(preview.readable_address || 'Coordinates read from photo EXIF metadata');
-      } else if (mode === 'camera') {
-        requestBrowserLocation('device_gps_at_capture');
-      } else {
+      } else if (mode !== 'camera') {
         setLocationSource('unknown');
       }
     } catch {
-      if (mode === 'camera') {
-        requestBrowserLocation('device_gps_at_capture');
-      }
+      if (mode !== 'camera') setLocationSource('unknown');
     } finally {
       setAnalyzingMetadata(false);
     }
@@ -129,7 +171,7 @@ export const ReportSubmission: React.FC = () => {
         setGeoError(`Location permission unavailable (${error.message}). You can place a pin manually or submit with location pending.`);
         setShowMapAdjust(true);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 4500, maximumAge: 60000 }
     );
   };
 

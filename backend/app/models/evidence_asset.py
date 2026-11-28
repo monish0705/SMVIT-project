@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, JSON, ForeignKey
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, JSON, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -17,6 +17,8 @@ class EvidenceAsset(Base):
     original_path = Column(String(500), nullable=False)
     annotated_path = Column(String(500), nullable=True)
     thumbnail_path = Column(String(500), nullable=True)
+    inline_thumbnail_b64 = Column(Text, nullable=True)
+    inline_annotated_b64 = Column(Text, nullable=True)
     
     sha256 = Column(String(64), nullable=False, index=True)
     perceptual_hash = Column(String(64), nullable=True, index=True)

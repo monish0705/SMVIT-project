@@ -254,10 +254,28 @@ def process_intake_image(
         annotated_img.save(ann_path, format="JPEG", quality=92)
 
         # Optional durable cloud object storage (Supabase Storage or S3 / R2)
+        import base64
         from app.services.storage_service import upload_evidence_object
+        thumb_bytes = thumb_path.read_bytes()
+        ann_bytes = ann_path.read_bytes()
         cloud_orig = upload_evidence_object(f"originals/{orig_filename}", orig_path.read_bytes(), "image/jpeg")
-        cloud_thumb = upload_evidence_object(f"thumbnails/{thumb_filename}", thumb_path.read_bytes(), "image/jpeg")
-        cloud_ann = upload_evidence_object(f"annotated/{ann_filename}", ann_path.read_bytes(), "image/jpeg")
+        cloud_thumb = upload_evidence_object(f"thumbnails/{thumb_filename}", thumb_bytes, "image/jpeg")
+        cloud_ann = upload_evidence_object(f"annotated/{ann_filename}", ann_bytes, "image/jpeg")
+
+        # Always keep a compact DB-backed copy when cloud object storage is not configured
+        # so stateless serverless deployments (Vercel /tmp) never lose uploaded photos.
+        inline_thumb_b64 = None
+        inline_ann_b64 = None
+        if not cloud_thumb:
+            inline_thumb_b64 = base64.b64encode(thumb_bytes).decode("ascii")
+        if not cloud_ann:
+            if len(ann_bytes) > 120_000:
+                ann_small = annotated_img.copy()
+                ann_small.thumbnail((960, 960), Image.Resampling.LANCZOS)
+                ann_buf = io.BytesIO()
+                ann_small.save(ann_buf, format="JPEG", quality=78)
+                ann_bytes = ann_buf.getvalue()
+            inline_ann_b64 = base64.b64encode(ann_bytes).decode("ascii")
 
     return {
         "sha256": sha256,
@@ -268,6 +286,8 @@ def process_intake_image(
         "original_path": cloud_orig or str(orig_path),
         "annotated_path": cloud_ann or str(ann_path),
         "thumbnail_path": cloud_thumb or str(thumb_path),
+        "inline_thumbnail_b64": inline_thumb_b64,
+        "inline_annotated_b64": inline_ann_b64,
         "original_filename": orig_filename,
         "annotated_filename": ann_filename,
         "thumbnail_filename": thumb_filename

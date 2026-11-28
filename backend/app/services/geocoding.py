@@ -39,9 +39,9 @@ async def reverse_geocode(latitude: float, longitude: float) -> str:
     if cache_key in _GEOCODE_CACHE:
         return _GEOCODE_CACHE[cache_key]
 
-    # Attempt Nominatim with timeout and proper User-Agent
+    # Attempt Nominatim with fast timeout and proper User-Agent
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(timeout=1.2) as client:
             headers = {"User-Agent": settings.NOMINATIM_USER_AGENT}
             url = f"{settings.NOMINATIM_BASE_URL}/reverse"
             params = {
