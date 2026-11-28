@@ -18,7 +18,9 @@ def _resolve_database_url() -> str:
     env_url = os.getenv("DATABASE_URL")
     if env_url:
         if env_url.startswith("postgres://"):
-            return env_url.replace("postgres://", "postgresql://", 1)
+            return env_url.replace("postgres://", "postgresql+psycopg2://", 1)
+        if env_url.startswith("postgresql://"):
+            return env_url.replace("postgresql://", "postgresql+psycopg2://", 1)
         return env_url
     if IS_VERCEL:
         return "sqlite:////tmp/civicpulse.db"
