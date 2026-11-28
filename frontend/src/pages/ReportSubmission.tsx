@@ -41,6 +41,7 @@ export const ReportSubmission: React.FC = () => {
   const [addressLabel, setAddressLabel] = useState<string>('');
   const [isManualPin, setIsManualPin] = useState(false);
   const [showMapAdjust, setShowMapAdjust] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
   const [description, setDescription] = useState('');
@@ -52,6 +53,7 @@ export const ReportSubmission: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const geoRequestIdRef = useRef(0);
 
   const compressLargeImageIfNeeded = async (file: File): Promise<File> => {
     // Keep smaller files untouched so embedded EXIF GPS bytes remain intact.
@@ -138,40 +140,104 @@ export const ReportSubmission: React.FC = () => {
 
   const requestBrowserLocation = (sourceType: 'device_gps_at_capture' | 'device_gps_at_submission') => {
     setGeoError(null);
+    if (!window.isSecureContext) {
+      setGeoError('Mobile browser GPS requires HTTPS. Use https://smvit-project.vercel.app or place a pin manually on the map.');
+      setShowMapAdjust(true);
+      return;
+    }
     if (!navigator.geolocation) {
       setGeoError('Browser geolocation is unavailable on this device. Please select a location on the map.');
       setShowMapAdjust(true);
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lon = pos.coords.longitude;
-        const acc = pos.coords.accuracy;
+    const reqId = ++geoRequestIdRef.current;
+    setLocatingGps(true);
+    let bestAccSeen = Infinity;
+    let resolvedOnce = false;
+    let fallbackStarted = false;
 
-        setLatitude(lat);
-        setLongitude(lon);
-        setAccuracy(acc);
-        setLocationSource(sourceType);
-        setIsManualPin(false);
+    const applyPosition = async (pos: GeolocationPosition) => {
+      if (reqId !== geoRequestIdRef.current) return;
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      const acc = pos.coords.accuracy;
 
-        if (navigator.onLine) {
-          try {
-            const rev = await api.reverseGeocode(lat, lon);
+      // Keep the sharpest fix if both network fallback and GPS hardware respond
+      if (resolvedOnce && acc >= bestAccSeen) return;
+      bestAccSeen = acc;
+      resolvedOnce = true;
+
+      setLatitude(lat);
+      setLongitude(lon);
+      setAccuracy(acc);
+      setLocationSource(sourceType);
+      setIsManualPin(false);
+      setGeoError(null);
+      setLocatingGps(false);
+
+      if (navigator.onLine) {
+        try {
+          const rev = await api.reverseGeocode(lat, lon);
+          if (reqId === geoRequestIdRef.current) {
             setAddressLabel(rev.readable_address);
-          } catch {
+          }
+        } catch {
+          if (reqId === geoRequestIdRef.current) {
             setAddressLabel(`${lat.toFixed(4)}°, ${lon.toFixed(4)}° (Bengaluru)`);
           }
-        } else {
-          setAddressLabel(`${lat.toFixed(4)}°, ${lon.toFixed(4)}° (Offline GPS)`);
         }
+      } else {
+        setAddressLabel(`${lat.toFixed(4)}°, ${lon.toFixed(4)}° (Offline GPS)`);
+      }
+    };
+
+    const formatGeoError = (error: GeolocationPositionError) => {
+      if (error.code === 1) {
+        return 'Location permission denied. Enable Location access for this site in your phone browser settings, or place a pin manually on the map.';
+      }
+      if (error.code === 2) {
+        return 'Phone location service is unavailable (make sure device GPS / Location toggle is turned ON), or place a pin manually on the map.';
+      }
+      return 'GPS satellite lock timed out (common indoors). Retry outdoors or place a pin manually on the map.';
+    };
+
+    const runNetworkFallback = () => {
+      if (fallbackStarted || resolvedOnce || reqId !== geoRequestIdRef.current) return;
+      fallbackStarted = true;
+      navigator.geolocation.getCurrentPosition(
+        applyPosition,
+        (fallbackErr) => {
+          if (reqId !== geoRequestIdRef.current || resolvedOnce) return;
+          setLocatingGps(false);
+          setGeoError(formatGeoError(fallbackErr));
+          setShowMapAdjust(true);
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      );
+    };
+
+    // Kick off fast Wi-Fi/Cell network fallback after 2.5s if cold hardware GPS has not locked yet
+    const fallbackTimer = window.setTimeout(runNetworkFallback, 2500);
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        window.clearTimeout(fallbackTimer);
+        applyPosition(pos);
       },
       (error) => {
-        setGeoError(`Location permission unavailable (${error.message}). You can place a pin manually or submit with location pending.`);
-        setShowMapAdjust(true);
+        window.clearTimeout(fallbackTimer);
+        if (reqId !== geoRequestIdRef.current || resolvedOnce) return;
+        if (error.code === 1) {
+          // Permission denied immediately — don't retry network fallback
+          setLocatingGps(false);
+          setGeoError(formatGeoError(error));
+          setShowMapAdjust(true);
+        } else {
+          runNetworkFallback();
+        }
       },
-      { enableHighAccuracy: true, timeout: 4500, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 }
     );
   };
 
@@ -262,6 +328,8 @@ export const ReportSubmission: React.FC = () => {
   };
 
   const handleReset = () => {
+    geoRequestIdRef.current += 1;
+    setLocatingGps(false);
     setSelectedFile(null);
     setImagePreviewUrl(null);
     setCaptureMode(null);
@@ -529,13 +597,23 @@ export const ReportSubmission: React.FC = () => {
                     </p>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5A6B7C] pt-1.5 border-t border-[#DDE4EC]">
                       <span className="font-mono">{latitude.toFixed(5)}° N, {longitude.toFixed(5)}° E</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowMapAdjust(!showMapAdjust)}
-                        className="text-[#167C80] font-semibold hover:underline"
-                      >
-                        {showMapAdjust ? 'Hide Map Picker' : 'Adjust Pin on Map'}
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => requestBrowserLocation('device_gps_at_submission')}
+                          disabled={locatingGps}
+                          className="text-[#3979B7] font-semibold hover:underline disabled:opacity-60"
+                        >
+                          {locatingGps ? 'Refreshing GPS...' : 'Refresh Device GPS'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowMapAdjust(!showMapAdjust)}
+                          className="text-[#167C80] font-semibold hover:underline"
+                        >
+                          {showMapAdjust ? 'Hide Map Picker' : 'Adjust Pin on Map'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -554,10 +632,11 @@ export const ReportSubmission: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => requestBrowserLocation('device_gps_at_submission')}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#167C80] hover:bg-[#116265] text-white text-xs font-semibold transition"
+                        disabled={locatingGps}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#167C80] hover:bg-[#116265] disabled:opacity-70 text-white text-xs font-semibold transition"
                       >
                         <Smartphone className="w-3.5 h-3.5" />
-                        <span>Use Current Device Location</span>
+                        <span>{locatingGps ? 'Getting Device GPS...' : 'Use Current Device Location'}</span>
                       </button>
                       <button
                         type="button"
