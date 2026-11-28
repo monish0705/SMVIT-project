@@ -377,7 +377,18 @@ async def analyze_defect_image(
             vm["sub_type"] = "sunken_manhole"
         elif p_prob >= 0.45 and p_prob >= d_prob:
             cv_result["category"] = "pothole"
-            cv_result["visible_severity"] = "high" if (p_prob >= 0.80 or vm.get("cavity_area_pct", 0) >= 10.0) else "medium"
+            defect_total_prob = p_prob + d_prob
+            severe_kw = any(
+                w in text_low
+                for w in ["deep", "large", "huge", "dangerous", "severe", "collapsed", "broken", "accident", "emergency", "wide", "lane"]
+            )
+            is_high_sev = (
+                p_prob >= 0.80
+                or (defect_total_prob >= 0.85 and len(onnx_res["detected_regions"]) >= 2)
+                or vm.get("cavity_area_pct", 0) >= 10.0
+                or severe_kw
+            )
+            cv_result["visible_severity"] = "high" if is_high_sev else "medium"
             vm["sub_type"] = "deep_pothole" if cv_result["visible_severity"] == "high" else "surface_pothole"
             cv_result["confidence_score"] = round(max(cv_result["confidence_score"], p_prob), 2)
             if onnx_res["detected_regions"]:
@@ -390,7 +401,12 @@ async def analyze_defect_image(
         elif d_prob >= 0.40 or crack_pct >= 8.0 or any(k in text_low for k in ["crack", "alligator", "fissure"]):
             is_crack = crack_pct >= 5.0 or any(k in text_low for k in ["crack", "alligator", "fissure"])
             cv_result["category"] = "road_crack" if is_crack else "surface_damage"
-            cv_result["visible_severity"] = "high" if d_prob >= 0.82 else "medium"
+            severe_kw = any(
+                w in text_low
+                for w in ["deep", "large", "huge", "dangerous", "severe", "collapsed", "broken", "accident", "emergency", "wide", "lane"]
+            )
+            is_high_dmg = d_prob >= 0.80 or (d_prob + p_prob >= 0.85 and len(onnx_res["detected_regions"]) >= 2) or severe_kw
+            cv_result["visible_severity"] = "high" if is_high_dmg else "medium"
             vm["sub_type"] = "alligator_or_linear_crack" if is_crack else "pavement_raveling_or_damage"
             cv_result["confidence_score"] = round(max(0.66, d_prob, cv_result["confidence_score"]), 2)
             if onnx_res["detected_regions"]:
