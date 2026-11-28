@@ -32,6 +32,7 @@ def get_system_settings_status(db: Session = Depends(get_db)):
     """System diagnostic and configuration status."""
     from app.core.bootstrap import SYNTHETIC_AUTHOR
     from app.models.observation import Observation
+    from app.services.fast_vision_onnx import get_model_benchmark_info
 
     user_count = db.query(User).count()
     total_incidents = db.query(Incident).count()
@@ -42,9 +43,11 @@ def get_system_settings_status(db: Session = Depends(get_db)):
     }
     synthetic_count = len(synthetic_incident_ids)
     real_count = max(0, total_incidents - synthetic_count)
+    onnx_info = get_model_benchmark_info()
     return {
         "project_name": settings.PROJECT_NAME,
         "version": settings.VERSION,
+        "onnx_model_benchmark": onnx_info,
         "openai_api_configured": bool(settings.OPENAI_API_KEY and settings.OPENAI_API_KEY.strip()),
         "openai_model": settings.OPENAI_MODEL,
         "gemini_api_configured": bool(settings.GEMINI_API_KEY and settings.GEMINI_API_KEY.strip()),

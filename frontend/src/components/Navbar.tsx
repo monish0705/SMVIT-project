@@ -20,7 +20,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
-  const { user, role, isAuthenticated, login, register, logout, switchDemoRole } = useAuth();
+  const { user, role, isAuthenticated, isDemoMode, login, register, logout, switchDemoRole } = useAuth();
   const { isOnline, pendingDraftCount, canInstall, promptInstall, syncAllDrafts, syncing } = usePWA();
   const navigate = useNavigate();
 
@@ -79,9 +79,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           <span className="font-bold text-sm text-white tracking-tight">CivicPulse</span>
         </div>
 
-        <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 text-[#9A6700] border border-amber-200 text-xs font-medium">
-          <AlertCircle className="w-3.5 h-3.5 text-[#D99A32]" />
-          <span>Bengaluru Road Operations (Demo Dataset Included)</span>
+        <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F6F8FA] text-[#263746] border border-[#DDE4EC] text-xs font-medium">
+          <Shield className="w-3.5 h-3.5 text-[#167C80]" />
+          <span>Bengaluru Municipal Road Operations</span>
         </span>
       </div>
 
@@ -116,22 +116,24 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           </button>
         )}
 
-        {/* Active Role Switcher */}
-        <div className="flex items-center gap-1.5 bg-white/10 lg:bg-[#F6F8FA] px-2.5 py-1.5 rounded-lg border border-white/20 lg:border-[#DDE4EC]">
-          <Shield className="w-3.5 h-3.5 text-teal-300 lg:text-[#167C80] flex-shrink-0" />
-          <span className="hidden md:inline text-xs text-[#5A6B7C] font-medium">Role:</span>
-          <select
-            value={role}
-            onChange={handleRoleChange}
-            aria-label="Active Role"
-            className="bg-transparent text-xs font-semibold text-white lg:text-[#263746] focus:outline-none cursor-pointer max-w-[115px] sm:max-w-none"
-          >
-            <option value="operator" className="bg-white text-[#263746]">Operator</option>
-            <option value="field_inspector" className="bg-white text-[#263746]">Field Inspector</option>
-            <option value="admin" className="bg-white text-[#263746]">Administrator</option>
-            <option value="citizen" className="bg-white text-[#263746]">Citizen</option>
-          </select>
-        </div>
+        {/* Active Role Switcher (Demo Evaluation Mode Only) */}
+        {isDemoMode && (
+          <div className="flex items-center gap-1.5 bg-white/10 lg:bg-[#F6F8FA] px-2.5 py-1.5 rounded-lg border border-white/20 lg:border-[#DDE4EC]">
+            <Shield className="w-3.5 h-3.5 text-teal-300 lg:text-[#167C80] flex-shrink-0" />
+            <span className="hidden md:inline text-xs text-[#5A6B7C] font-medium">Role:</span>
+            <select
+              value={role}
+              onChange={handleRoleChange}
+              aria-label="Active Role"
+              className="bg-transparent text-xs font-semibold text-white lg:text-[#263746] focus:outline-none cursor-pointer max-w-[115px] sm:max-w-none"
+            >
+              <option value="operator" className="bg-white text-[#263746]">Operator</option>
+              <option value="field_inspector" className="bg-white text-[#263746]">Field Inspector</option>
+              <option value="admin" className="bg-white text-[#263746]">Administrator</option>
+              <option value="citizen" className="bg-white text-[#263746]">Citizen</option>
+            </select>
+          </div>
+        )}
 
         {/* Desktop Quick Report Button */}
         <button
@@ -146,7 +148,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
         <button
           type="button"
           onClick={() => setAuthModalOpen(true)}
-          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 lg:bg-[#F6F8FA] hover:bg-slate-200/60 text-white lg:text-[#263746] border border-white/20 lg:border-[#DDE4EC] text-xs font-medium transition"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 lg:bg-[#F6F8FA] hover:bg-slate-200/60 text-white lg:text-[#263746] border border-white/20 lg:border-[#DDE4EC] text-xs font-medium transition"
         >
           <LogIn className="w-3.5 h-3.5 text-teal-300 lg:text-[#167C80]" />
           <span>{isAuthenticated ? 'Account' : 'Sign In'}</span>

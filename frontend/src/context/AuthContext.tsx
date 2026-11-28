@@ -6,12 +6,15 @@ interface AuthContextType {
   user: User | null;
   role: UserRole;
   isAuthenticated: boolean;
+  isDemoMode: boolean;
   isLoading: boolean;
   login: (email: string, pass: string) => Promise<void>;
   register: (email: string, fullName: string, pass: string, org?: string) => Promise<void>;
   switchDemoRole: (targetRole: UserRole) => Promise<void>;
   logout: () => void;
 }
+
+export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -52,9 +55,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(null);
         })
         .finally(() => setIsLoading(false));
-    } else {
-      // Auto-login as Operator for seamless demo evaluation
+    } else if (IS_DEMO_MODE) {
       switchDemoRole('operator').finally(() => setIsLoading(false));
+    } else {
+      setIsLoading(false);
     }
   }, []);
 
@@ -108,6 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         role: user?.role || 'citizen',
         isAuthenticated: !!user,
+        isDemoMode: IS_DEMO_MODE,
         isLoading,
         login,
         register,

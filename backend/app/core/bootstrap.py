@@ -435,8 +435,10 @@ DEMO_SCENARIOS = [
 
 
 def seed_database():
-    """Populate database with demo users and 20 rich Bengaluru synthetic incidents."""
+    """Ensure tables and default user accounts exist; optionally seed synthetic scenarios when SEED_DEMO_DATA=true."""
+    from app.core.database import ensure_schema_columns
     Base.metadata.create_all(bind=engine)
+    ensure_schema_columns()
     db = SessionLocal()
 
     try:

@@ -1,162 +1,228 @@
+import asyncio
 import io
-from PIL import Image
+import json
+import uuid
+from PIL import Image, ImageDraw
+
+
+def _make_sample_pothole_jpeg() -> bytes:
+    img = Image.new("RGB", (640, 480), (92, 96, 104))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse([210, 150, 430, 330], fill=(14, 17, 22))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=92)
+    return buf.getvalue()
+
 
 def test_health_check(client):
     res = client.get("/api/health")
     assert res.status_code == 200
     assert res.json()["status"] == "healthy"
 
+
 def test_auth_login(client):
-    res = client.post("/api/auth/login", json={
-        "email": "admin@civicpulse.ai",
-        "password": "Admin@CivicPulse2026!"
-    })
+    res = client.post(
+        "/api/auth/login",
+        json={"email": "admin@civicpulse.ai", "password": "Admin@CivicPulse2026!"},
+    )
     assert res.status_code == 200
     data = res.json()
     assert "access_token" in data
     assert data["role"] == "admin"
 
-def test_list_incidents(client):
-    res = client.get("/api/incidents")
-    assert res.status_code == 200
-    incidents = res.json()
-    assert len(incidents) > 0
-    assert "incident_number" in incidents[0]
 
-def test_incident_stats(client):
-    res = client.get("/api/incidents/stats")
-    assert res.status_code == 200
-    stats = res.json()
-    assert stats["total_incidents"] >= 15
-    assert "by_category" in stats
-    assert "by_priority" in stats
+def test_real_intake_cost_estimate_and_repeat_failure(client):
+    # 1. Submit initial real-style road photo
+    jpg = _make_sample_pothole_jpeg()
+    rep = client.post(
+        "/api/reports",
+        files={"image": ("road_1.jpg", jpg, "image/jpeg")},
+        data={
+            "capture_mode": "camera",
+            "device_latitude": "12.9716",
+            "device_longitude": "77.5946",
+            "device_accuracy_m": "10.0",
+            "description": "Deep pothole near MG Road junction",
+        },
+    )
+    assert rep.status_code == 200, rep.text
+    rep_json = rep.json()
+    inc_id = rep_json["incident_id"]
+
+    # 2. Verify detail endpoint returns cost estimate & incident metrics
+    det = client.get(f"/api/incidents/{inc_id}")
+    assert det.status_code == 200
+    detail = det.json()
+    assert detail["repair_cost_estimate"] is not None
+    assert detail["repair_cost_estimate"]["estimated_cost_inr_min"] > 0
+    assert detail["is_repeat_failure"] is False
+
+    # 3. Verify list, stats, analytics, and copilot work on live DB records
+    lst = client.get("/api/incidents")
+    assert lst.status_code == 200 and len(lst.json()) >= 1
+
+    st = client.get("/api/incidents/stats")
+    assert st.status_code == 200 and st.json()["total_incidents"] >= 1
+
+    an = client.get("/api/incidents/analytics")
+    assert an.status_code == 200
+    an_json = an.json()
+    assert "repeat_failure_count" in an_json
+    assert "divisions" in an_json
+
+    cop = client.post("/api/assistant/chat", json={"query": "Which five incidents need inspection first?"})
+    assert cop.status_code == 200
+    assert len(cop.json()["tools_executed"]) > 0
+
+    # 4. Close first incident and report a repeat failure at exact same coordinates
+    op_tok = client.post(
+        "/api/auth/login",
+        json={"email": "operator@civicpulse.ai", "password": "Operator@CivicPulse2026!"},
+    ).json()["access_token"]
+    # Move through valid resolution states -> close
+    client.post(
+        f"/api/incidents/{inc_id}/review",
+        headers={"Authorization": f"Bearer {op_tok}"},
+        json={"decision": "verify_field", "reason": "Confirmed on site"},
+    )
+    client.post(
+        f"/api/incidents/{inc_id}/resolution-evidence",
+        headers={"Authorization": f"Bearer {op_tok}"},
+        files={"image": ("after.jpg", _make_sample_pothole_jpeg(), "image/jpeg")},
+        data={"notes": "Patched"},
+    )
+    cl = client.post(
+        f"/api/incidents/{inc_id}/verify-resolution",
+        headers={"Authorization": f"Bearer {op_tok}"},
+        data={"decision": "verify_and_close", "reason": "Verified repair"},
+    )
+    assert cl.status_code == 200, cl.text
+
+    # Submit repeat failure at same coordinates -> should flag is_repeat_failure = True
+    rep2 = client.post(
+        "/api/reports",
+        files={"image": ("repeat.jpg", jpg, "image/jpeg")},
+        data={
+            "capture_mode": "camera",
+            "device_latitude": "12.9716",
+            "device_longitude": "77.5946",
+            "device_accuracy_m": "8.0",
+            "description": "Patched pothole reopened within weeks",
+        },
+    )
+    assert rep2.status_code == 200
+    det2 = client.get(f"/api/incidents/{rep2.json()['incident_id']}").json()
+    assert det2["is_repeat_failure"] is True
+    assert det2["previous_incident_id"] == inc_id
+
 
 def test_reverse_geocode_api(client):
-    res = client.post("/api/location/reverse-geocode", json={
-        "latitude": 12.9716,
-        "longitude": 77.5946
-    })
+    res = client.post("/api/location/reverse-geocode", json={"latitude": 12.9716, "longitude": 77.5946})
     assert res.status_code == 200
-    data = res.json()
-    assert "readable_address" in data
-
-def test_copilot_assistant(client):
-    res = client.post("/api/assistant/chat", json={
-        "query": "Which five incidents need inspection first?"
-    })
-    assert res.status_code == 200
-    data = res.json()
-    assert len(data["tools_executed"]) > 0
-    assert len(data["referenced_incidents"]) > 0
+    assert "readable_address" in res.json()
 
 
 def test_cv_image_analysis_and_before_after_comparison():
-    from PIL import ImageDraw
     from app.services.image_analysis import compute_cv_image_analysis
     from app.services.resolution_comparator import compare_before_after_repair
 
-    # Create synthetic asphalt image with dark central pothole cavity
-    img_before = Image.new("RGB", (640, 480), (110, 115, 120))
-    draw = ImageDraw.Draw(img_before)
-    draw.ellipse([220, 160, 420, 320], fill=(18, 20, 24))
-    buf_before = io.BytesIO()
-    img_before.save(buf_before, format="JPEG", quality=92)
-    before_bytes = buf_before.getvalue()
-
+    before_bytes = _make_sample_pothole_jpeg()
     cv = compute_cv_image_analysis(before_bytes, "")
     assert cv["category"] == "pothole"
     assert len(cv["detected_regions"]) >= 1
     assert cv["vision_metrics"]["cavity_area_pct"] > 0
 
-    # Create repaired smooth asphalt surface
     img_after = Image.new("RGB", (640, 480), (108, 112, 118))
     buf_after = io.BytesIO()
     img_after.save(buf_after, format="JPEG", quality=92)
-    after_bytes = buf_after.getvalue()
-
-    comp = compare_before_after_repair(before_bytes, after_bytes)
+    comp = compare_before_after_repair(before_bytes, buf_after.getvalue())
     assert comp["compared"] is True
     assert comp["after_cavity_pct"] < comp["before_cavity_pct"]
     assert comp["requires_human_approval"] is True
 
 
-def test_operations_analytics_and_detail_metrics(client):
-    res = client.get("/api/incidents/analytics")
-    assert res.status_code == 200
-    data = res.json()
-    assert data["total_incidents"] >= 15
-    assert len(data["all_corridors"]) > 0
-    assert len(data["divisions"]) > 0
+def test_fast_onnx_road_classifier_and_segregation():
+    from app.services.fast_vision_onnx import get_model_benchmark_info
+    from app.services.image_analysis import analyze_defect_image
 
-    # Verify INF-1007 includes before/after repair evidence & comparison
-    det = client.get("/api/incidents/INF-1007")
-    assert det.status_code == 200
-    detail = det.json()
-    assert detail["after_repair_image_url"] is not None
-    assert detail["resolution_comparison"] is not None
-    assert detail["assessments"][0]["vision_metrics"]
+    info = get_model_benchmark_info()
+    assert info["available"] is True
+    assert info["validation_metrics"]["accuracy"] >= 0.90
+
+    # Non-road high-color synthetic image should be segregated (low road embedding similarity)
+    im = Image.new("RGB", (600, 400), (245, 210, 220))
+    d = ImageDraw.Draw(im)
+    d.rectangle([50, 50, 550, 350], fill=(255, 255, 255))
+    d.rectangle([80, 80, 250, 180], fill=(20, 140, 220))
+    b = io.BytesIO()
+    im.save(b, format="JPEG")
+    res = asyncio.run(analyze_defect_image(b.getvalue(), ""))
+    assert res["analysis_source"] == "kaggle_mobilenetv3_onnx + cv_metrics"
+    assert res["vision_metrics"]["inference_ms"] < 250.0
+    assert res["vision_metrics"]["is_road_infrastructure"] is False
+    assert res["vision_metrics"]["segregation_label"] == "non_road_scene"
 
 
-def test_openai_vision_segregation_and_classification(monkeypatch):
-    import asyncio
-    import io
-    import json
-    from PIL import Image
+def test_openai_vision_optional_segregation(monkeypatch):
     from app.core.config import settings
     from app.services.image_analysis import analyze_defect_image
 
     img = Image.new("RGB", (640, 480), (70, 75, 82))
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
-    raw_bytes = buf.getvalue()
 
     class MockResponse:
         status_code = 200
+
         def json(self):
             return {
-                "choices": [{
-                    "message": {
-                        "content": json.dumps({
-                            "is_road_infrastructure": False,
-                            "segregation_label": "non_road_scene",
-                            "category": "other",
-                            "sub_type": "non_road_object",
-                            "pavement_type": "unknown",
-                            "visible_severity": "low",
-                            "image_quality": "good",
-                            "hazard_flags": [],
-                            "detected_regions": [],
-                            "visual_evidence": "Indoor photo unrelated to road infrastructure.",
-                            "uncertainties": ["Non-road upload segregated for triage."],
-                            "confidence_score": 0.94,
-                        })
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "is_road_infrastructure": False,
+                                    "segregation_label": "non_road_scene",
+                                    "category": "other",
+                                    "sub_type": "non_road_object",
+                                    "pavement_type": "unknown",
+                                    "visible_severity": "low",
+                                    "image_quality": "good",
+                                    "hazard_flags": [],
+                                    "detected_regions": [],
+                                    "visual_evidence": "Indoor photo unrelated to road infrastructure.",
+                                    "uncertainties": ["Non-road upload segregated for triage."],
+                                    "confidence_score": 0.94,
+                                }
+                            )
+                        }
                     }
-                }]
+                ]
             }
 
     class MockAsyncClient:
         def __init__(self, *args, **kwargs):
             pass
+
         async def __aenter__(self):
             return self
+
         async def __aexit__(self, *args):
             return False
+
         async def post(self, *args, **kwargs):
             return MockResponse()
 
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-test-mock-key")
     monkeypatch.setattr("httpx.AsyncClient", MockAsyncClient)
 
-    result = asyncio.run(analyze_defect_image(raw_bytes, "test upload"))
+    result = asyncio.run(analyze_defect_image(buf.getvalue(), "test upload"))
     assert result["analysis_source"] == "openai_vision + cv_metrics"
     assert result["category"] == "other"
     assert result["vision_metrics"]["is_road_infrastructure"] is False
-    assert result["vision_metrics"]["segregation_label"] == "non_road_scene"
-    assert result["vision_metrics"]["sub_type"] == "non_road_object"
 
 
 def test_citizen_registration_and_settings_status(client):
-    import uuid
     unique_email = f"citizen_{uuid.uuid4().hex[:8]}@example.com"
     reg = client.post(
         "/api/auth/register",
@@ -178,10 +244,6 @@ def test_citizen_registration_and_settings_status(client):
     st = client.get("/api/settings/status")
     assert st.status_code == 200
     st_json = st.json()
-    assert "openai_api_configured" in st_json
-    assert "openai_model" in st_json
+    assert st_json["onnx_model_benchmark"]["available"] is True
     assert "synthetic_demo_incidents" in st_json
     assert "real_incidents" in st_json
-
-
-

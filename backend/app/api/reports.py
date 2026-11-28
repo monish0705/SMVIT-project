@@ -30,49 +30,6 @@ router = APIRouter(prefix="/reports", tags=["Reports & Intake"])
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/jpg"]
 MAX_FILE_SIZE = 15 * 1024 * 1024  # 15MB
 
-@router.get("/demo-sample/{sample_type}")
-def get_demo_sample_image(sample_type: str, db: Session = Depends(get_db)):
-    """Provide downloadable synthetic demonstration images for fast evaluator testing."""
-    from app.services.geoproof import process_intake_image
-    from PIL import Image, ImageDraw
-    import io
-    from fastapi.responses import Response
-
-    w, h = 800, 600
-    img = Image.new("RGB", (w, h), (55, 65, 75))
-    draw = ImageDraw.Draw(img)
-
-    # Road asphalt lines
-    draw.line([(0, h // 2 - 80), (w, h // 2 - 80)], fill=(234, 179, 8, 160), width=8)
-
-    if sample_type == "crack":
-        draw.line([(250, 250), (320, 280), (450, 260), (520, 310)], fill=(15, 23, 42), width=4)
-    else:
-        # Pothole
-        draw.ellipse([330, 240, 470, 340], fill=(15, 23, 42))
-        draw.ellipse([350, 260, 450, 320], fill=(2, 6, 23))
-        if sample_type == "pothole_gps":
-            draw.ellipse([380, 275, 420, 295], fill=(30, 58, 138))
-
-    buf = io.BytesIO()
-    # If sample_type == 'pothole_gps', embed EXIF GPS tags!
-    if sample_type == "pothole_gps":
-        from PIL import ExifTags
-        from PIL.TiffImagePlugin import IFDRational
-        exif = img.getexif()
-        gps_ifd = exif.get_ifd(ExifTags.IFD.GPSInfo)
-        gps_ifd[1] = 'N'  # GPSLatitudeRef
-        gps_ifd[2] = (IFDRational(12, 1), IFDRational(58, 1), IFDRational(234, 10))  # 12.9731° N
-        gps_ifd[3] = 'E'  # GPSLongitudeRef
-        gps_ifd[4] = (IFDRational(77, 1), IFDRational(38, 1), IFDRational(552, 10))  # 77.6486° E (Indiranagar)
-        gps_ifd[29] = "2026:11:03 10:42:00"
-        exif[306] = "2026:11:03 10:42:00"  # DateTime
-        img.save(buf, format="JPEG", quality=95, exif=exif)
-    else:
-        # Plain JPEG with no GPS
-        img.save(buf, format="JPEG", quality=95)
-
-    return Response(content=buf.getvalue(), media_type="image/jpeg")
 
 @router.post("/analyze-metadata", response_model=GeoProofAnalysisResponse)
 async def analyze_uploaded_photo_metadata(
@@ -217,7 +174,11 @@ async def submit_report(
         max_search_distance_m=100.0
     )
 
-    # 8. Calculate Risk Priority
+    # 8. Calculate Risk Priority & Repair Scope / Cost Estimate
+    from app.services.cost_estimator import estimate_repair_scope_and_cost
+    from app.services.duplicate_detector import haversine_distance_m
+    from datetime import timedelta
+
     risk_info = calculate_incident_risk(
         category=defect_category,
         visible_severity=visible_severity,
@@ -226,13 +187,44 @@ async def submit_report(
         user_description=description
     )
 
+    vision_metrics = ai_result.get("vision_metrics") or {}
+    repair_estimate = estimate_repair_scope_and_cost(
+        category=defect_category,
+        visible_severity=visible_severity,
+        defect_area_pct=vision_metrics.get("defect_area_pct"),
+        pavement_type=vision_metrics.get("pavement_type", "asphalt"),
+        address=readable_address,
+    )
+
+    # Check if location matches a previously closed/repaired incident within 35m over last 90 days
+    repeat_prev_inc = None
+    if latitude is not None and longitude is not None:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=90)
+        recently_closed = db.query(Incident).filter(
+            Incident.current_status.in_(["closed", "resolution_verified"]),
+            Incident.latitude.isnot(None),
+            Incident.longitude.isnot(None),
+        ).all()
+        for prev in recently_closed:
+            closed_ts = prev.closed_at or prev.updated_at or prev.created_at
+            if closed_ts and closed_ts.tzinfo is None:
+                closed_ts = closed_ts.replace(tzinfo=timezone.utc)
+            if closed_ts and closed_ts >= cutoff:
+                if haversine_distance_m(latitude, longitude, prev.latitude, prev.longitude) <= 35.0:
+                    repeat_prev_inc = prev
+                    break
+
+    final_risk_score = risk_info["risk_score"]
+    if repeat_prev_inc is not None:
+        final_risk_score = round(min(100.0, final_risk_score + 12.0), 1)
+
     # Determine initial operational status
-    is_road_infra = ai_result.get("vision_metrics", {}).get("is_road_infrastructure", True)
+    is_road_infra = vision_metrics.get("is_road_infrastructure", True)
     initial_status = "candidate"
     if location_status == "pending":
         initial_status = "needs_location"
-    elif not is_road_infra:
-        initial_status = "needs_review"  # Segregated non-road/spam upload for triage
+    elif not is_road_infra or repeat_prev_inc is not None:
+        initial_status = "needs_review"  # Segregated non-road or repeat patch failure within 90 days
     elif duplicate_matches and duplicate_matches[0].score >= 0.75:
         initial_status = "needs_review"  # Flag for review due to strong duplicate candidate
     elif risk_info["breakdown"]["emergency_escalation"]:
@@ -254,11 +246,14 @@ async def submit_report(
         location_source=location_source,
         location_accuracy_m=accuracy_m,
         location_verified=False,
-        risk_score=risk_info["risk_score"],
+        risk_score=final_risk_score,
         risk_breakdown=risk_info["breakdown"],
         evidence_confidence="low" if location_status == "pending" else "medium",
         evidence_confidence_score=35.0 if location_status == "pending" else 60.0,
-        priority_recommendation=risk_info["recommendation"]
+        priority_recommendation=risk_info["recommendation"],
+        is_repeat_failure=repeat_prev_inc is not None,
+        previous_incident_id=repeat_prev_inc.id if repeat_prev_inc else None,
+        repair_cost_estimate=repair_estimate,
     )
     db.add(incident)
     db.flush()

@@ -13,7 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePWA } from '../context/PWAContext';
 
 export const CitizenProfile: React.FC = () => {
-  const { user, role, switchDemoRole } = useAuth();
+  const { user, role, isDemoMode, switchDemoRole } = useAuth();
   const { isOnline, canInstall, isInstalled, promptInstall, pendingDraftCount } = usePWA();
 
   return (
@@ -98,28 +98,30 @@ export const CitizenProfile: React.FC = () => {
         </p>
       </div>
 
-      {/* Demo Role Switcher Helper */}
-      <div className="bg-white rounded-xl border border-[#DDE4EC] p-5 space-y-3 shadow-sm">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[#263746]">
-          <ShieldCheck className="w-4 h-4 text-[#3979B7]" />
-          <span>Switch Role View (Evaluation)</span>
+      {/* Demo Role Switcher Helper (Evaluation Mode Only) */}
+      {isDemoMode && (
+        <div className="bg-white rounded-xl border border-[#DDE4EC] p-5 space-y-3 shadow-sm">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#263746]">
+            <ShieldCheck className="w-4 h-4 text-[#3979B7]" />
+            <span>Switch Role View (Evaluation)</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            {(['citizen', 'field_inspector', 'operator', 'admin'] as const).map((r) => (
+              <button
+                key={r}
+                onClick={() => switchDemoRole(r)}
+                className={`py-2 px-3 rounded-lg border font-medium capitalize transition ${
+                  role === r
+                    ? 'bg-[#172B3A] text-white border-[#172B3A]'
+                    : 'bg-[#F6F8FA] text-[#263746] border-[#DDE4EC] hover:bg-slate-200/60'
+                }`}
+              >
+                {r.replace(/_/g, ' ')}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          {(['citizen', 'field_inspector', 'operator', 'admin'] as const).map((r) => (
-            <button
-              key={r}
-              onClick={() => switchDemoRole(r)}
-              className={`py-2 px-3 rounded-lg border font-medium capitalize transition ${
-                role === r
-                  ? 'bg-[#172B3A] text-white border-[#172B3A]'
-                  : 'bg-[#F6F8FA] text-[#263746] border-[#DDE4EC] hover:bg-slate-200/60'
-              }`}
-            >
-              {r.replace(/_/g, ' ')}
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 };

@@ -31,7 +31,7 @@ export const SettingsPage: React.FC = () => {
   const [testingAi, setTestingAi] = useState(false);
   const [purgingDemo, setPurgingDemo] = useState(false);
   const [purgeMsg, setPurgeMsg] = useState<string | null>(null);
-  const { role, switchDemoRole } = useAuth();
+  const { role, isDemoMode, switchDemoRole } = useAuth();
 
   const loadSettings = () => {
     Promise.all([api.getSettingsStatus(), api.getDemoUsers()])
@@ -137,27 +137,50 @@ export const SettingsPage: React.FC = () => {
           </div>
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
-              <span className="text-[#5A6B7C]">Local Pixel Analyzer:</span>
-              <span className="text-[#39866A] font-semibold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> CivicPulse-Vision-CV-1.0
-              </span>
-            </div>
-            <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
-              <span className="text-[#5A6B7C]">OpenAI Vision (Segregation &amp; Classification):</span>
-              {settingsStatus?.openai_api_configured ? (
-                <span className="text-[#39866A] font-semibold">Enabled ({settingsStatus?.openai_model || 'gpt-4o-mini'})</span>
-              ) : (
-                <span className="text-[#D99A32] font-medium flex items-center gap-1">
-                  <Info className="w-3.5 h-3.5" /> Set OPENAI_API_KEY in backend/.env
+              <span className="text-[#5A6B7C]">Primary Kaggle-Trained ONNX Model:</span>
+              {settingsStatus?.onnx_model_benchmark?.available ? (
+                <span className="text-[#39866A] font-semibold flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {settingsStatus.onnx_model_benchmark.model_name} ({settingsStatus.onnx_model_benchmark.cpu_inference_ms_avg}ms)
                 </span>
+              ) : (
+                <span className="text-[#D99A32] font-medium">CV Pixel Fallback</span>
               )}
             </div>
+            {settingsStatus?.onnx_model_benchmark?.validation_metrics && (
+              <div className="grid grid-cols-4 gap-2 text-[11px]">
+                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
+                  <span className="text-[#5A6B7C] block">Val Acc</span>
+                  <strong className="font-mono text-[#263746]">
+                    {(settingsStatus.onnx_model_benchmark.validation_metrics.accuracy * 100).toFixed(1)}%
+                  </strong>
+                </div>
+                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
+                  <span className="text-[#5A6B7C] block">F1 Score</span>
+                  <strong className="font-mono text-[#263746]">
+                    {settingsStatus.onnx_model_benchmark.validation_metrics.f1_score}
+                  </strong>
+                </div>
+                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
+                  <span className="text-[#5A6B7C] block">ROC-AUC</span>
+                  <strong className="font-mono text-[#263746]">
+                    {settingsStatus.onnx_model_benchmark.validation_metrics.roc_auc}
+                  </strong>
+                </div>
+                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
+                  <span className="text-[#5A6B7C] block">CPU Speed</span>
+                  <strong className="font-mono text-[#167C80]">
+                    {settingsStatus.onnx_model_benchmark.cpu_inference_ms_avg} ms
+                  </strong>
+                </div>
+              </div>
+            )}
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
-              <span className="text-[#5A6B7C]">Gemini Visual Interpretation (Fallback):</span>
-              {settingsStatus?.gemini_api_configured ? (
-                <span className="text-[#39866A] font-semibold">Enabled ({settingsStatus?.gemini_model})</span>
+              <span className="text-[#5A6B7C]">Optional Cloud LLM (OpenAI / Gemini):</span>
+              {settingsStatus?.openai_api_configured ? (
+                <span className="text-[#39866A] font-semibold">OpenAI ({settingsStatus?.openai_model})</span>
               ) : (
-                <span className="text-[#5A6B7C] font-medium">Optional fallback</span>
+                <span className="text-[#5A6B7C] font-medium">Not needed (local ONNX active)</span>
               )}
             </div>
             {['admin', 'operator'].includes(role) && (
@@ -316,7 +339,7 @@ export const SettingsPage: React.FC = () => {
                     <p className="text-[11px] text-[#5A6B7C] font-mono truncate">{u.email}</p>
                   </div>
 
-                  {['citizen', 'field_inspector', 'operator', 'admin'].includes(u.role) && (
+                  {isDemoMode && ['citizen', 'field_inspector', 'operator', 'admin'].includes(u.role) && (
                     <button
                       onClick={() => switchDemoRole(u.role as UserRole)}
                       disabled={isActive}

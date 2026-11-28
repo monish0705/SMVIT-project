@@ -20,12 +20,31 @@ import { InspectorHistory } from './pages/InspectorHistory';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { AdminUserManagement } from './pages/AdminUserManagement';
 
+import { UserRole } from './types';
+
 // Dynamic Home View based on Active Role
 const HomeViewDispatcher: React.FC = () => {
   const { role } = useAuth();
   if (role === 'citizen') return <CitizenPortal />;
   if (role === 'field_inspector') return <InspectorHub />;
   return <OverviewDashboard />;
+};
+
+const RoleGuard: React.FC<{ allowed: UserRole[]; children: React.ReactNode }> = ({ allowed, children }) => {
+  const { role, isDemoMode } = useAuth();
+  if (isDemoMode || allowed.includes(role)) {
+    return <>{children}</>;
+  }
+  return (
+    <div className="max-w-lg mx-auto mt-10 bg-white border border-[#DDE4EC] rounded-2xl p-6 text-center space-y-3 shadow-sm">
+      <h2 className="text-base font-bold text-[#263746]">Authorized Municipal Role Required</h2>
+      <p className="text-xs text-[#5A6B7C]">
+        This operations workspace requires an authenticated{' '}
+        <span className="font-semibold text-[#263746]">{allowed.map(r => r.replace(/_/g, ' ')).join(', ')}</span>{' '}
+        account. Use the <strong>Sign In</strong> button in the header to sign in with staff credentials.
+      </p>
+    </div>
+  );
 };
 
 export const App: React.FC = () => {
@@ -37,18 +56,18 @@ export const App: React.FC = () => {
             <Route element={<Layout />}>
               <Route path="/" element={<HomeViewDispatcher />} />
               <Route path="/map" element={<LiveIncidentMap />} />
-              <Route path="/queue" element={<IncidentQueue />} />
+              <Route path="/queue" element={<RoleGuard allowed={['operator', 'field_inspector', 'admin']}><IncidentQueue /></RoleGuard>} />
               <Route path="/incidents/:id" element={<IncidentDetails />} />
               <Route path="/report" element={<ReportSubmission />} />
               <Route path="/my-reports" element={<CitizenMyReports />} />
               <Route path="/profile" element={<CitizenProfile />} />
-              <Route path="/history" element={<InspectorHistory />} />
-              <Route path="/reviews" element={<ReviewCentre />} />
-              <Route path="/work-orders" element={<WorkOrders />} />
-              <Route path="/analytics" element={<AnalyticsPage />} />
-              <Route path="/copilot" element={<OperationsCopilot />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/users" element={<AdminUserManagement />} />
+              <Route path="/history" element={<RoleGuard allowed={['field_inspector', 'operator', 'admin']}><InspectorHistory /></RoleGuard>} />
+              <Route path="/reviews" element={<RoleGuard allowed={['operator', 'field_inspector', 'admin']}><ReviewCentre /></RoleGuard>} />
+              <Route path="/work-orders" element={<RoleGuard allowed={['operator', 'field_inspector', 'admin']}><WorkOrders /></RoleGuard>} />
+              <Route path="/analytics" element={<RoleGuard allowed={['operator', 'admin']}><AnalyticsPage /></RoleGuard>} />
+              <Route path="/copilot" element={<RoleGuard allowed={['operator', 'admin']}><OperationsCopilot /></RoleGuard>} />
+              <Route path="/settings" element={<RoleGuard allowed={['operator', 'admin']}><SettingsPage /></RoleGuard>} />
+              <Route path="/users" element={<RoleGuard allowed={['admin']}><AdminUserManagement /></RoleGuard>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

@@ -324,13 +324,85 @@ async def analyze_defect_image(
 ) -> Dict[str, Any]:
     """
     Multi-stage road defect analysis:
-    1. Always runs deterministic CV pixel & region analysis (image quality, sharpness, candidate patches).
-    2. Optionally queries a configured pretrained road-damage object detector endpoint.
-    3. Optionally uses Gemini multimodal vision for semantic defect interpretation (clearly separated from object detection).
+    1. Deterministic CV pixel & sharpness analysis (image quality, crack edge density, luminance).
+    2. Ultra-fast Kaggle-trained MobileNetV3-Small ONNX inference (~10-30ms CPU) for pothole detection,
+       CNN spatial region localization, and road-infrastructure embedding segregation.
+    3. Optional external pretrained detector webhook (ROAD_DAMAGE_DETECTOR_URL).
+    4. Optional cloud multimodal LLM (OPENAI_API_KEY or GEMINI_API_KEY) if explicitly enabled.
     """
     cv_result = compute_cv_image_analysis(image_bytes, description or "")
 
-    # Optional Stage 2: External pretrained road damage object detector
+    # Stage 2: Local Kaggle-trained MobileNetV3-Small ONNX inference (primary fast ML model)
+    from app.services.fast_vision_onnx import predict_road_defect_onnx
+    onnx_res = predict_road_defect_onnx(image_bytes)
+    if onnx_res:
+        p_prob = onnx_res["pothole_probability"]
+        n_prob = onnx_res["normal_road_probability"]
+        r_sim = onnx_res["road_embedding_similarity"]
+        vm = cv_result["vision_metrics"]
+        asphalt_score = float(vm.get("asphalt_likelihood", 0.5))
+        crack_pct = float(vm.get("crack_edge_area_pct", 0.0))
+
+        # Road-infrastructure vs non-road segregation via calibrated MobileNetV3 road centroid cosine similarity
+        # Empirically calibrated against Kaggle validation set (min road sim = 0.2388, non-road OOD < 0.18)
+        is_road_infra = r_sim >= 0.18
+        vm["is_road_infrastructure"] = is_road_infra
+        vm["segregation_label"] = "road_infrastructure" if is_road_infra else "non_road_scene"
+        vm["pothole_probability"] = p_prob
+        vm["normal_road_probability"] = n_prob
+        vm["road_embedding_similarity"] = r_sim
+        vm["inference_ms"] = onnx_res["inference_ms"]
+        vm["pavement_type"] = "asphalt" if asphalt_score >= 0.45 else "concrete_or_mixed"
+
+        text_low = (description or "").lower()
+        if not is_road_infra:
+            cv_result["category"] = "other"
+            cv_result["visible_severity"] = "low"
+            vm["sub_type"] = "non_road_object"
+            cv_result["confidence_score"] = round(max(0.70, min(0.95, 1.0 - r_sim)), 2)
+            cv_result["visual_evidence"] = (
+                f"Fast ONNX segregation ({onnx_res['inference_ms']}ms): image embedding similarity "
+                f"({r_sim:.2f}) falls outside outdoor road distribution; flagged as non-road upload."
+            )
+            cv_result["uncertainties"].insert(0, "Segregation alert: upload appears unrelated to road infrastructure.")
+        elif any(k in text_low for k in ["manhole", "drain", "chamber"]):
+            cv_result["category"] = "manhole_depression"
+            vm["sub_type"] = "sunken_manhole"
+        elif p_prob >= 0.55:
+            cv_result["category"] = "pothole"
+            cv_result["visible_severity"] = "high" if (p_prob >= 0.86 or vm.get("cavity_area_pct", 0) >= 10.0) else "medium"
+            vm["sub_type"] = "deep_pothole" if cv_result["visible_severity"] == "high" else "surface_pothole"
+            cv_result["confidence_score"] = round(max(cv_result["confidence_score"], p_prob), 2)
+            if onnx_res["detected_regions"]:
+                cv_result["detected_regions"] = onnx_res["detected_regions"]
+            cv_result["visual_evidence"] = (
+                f"CivicPulse-MobileNetV3-RoadNet ({onnx_res['inference_ms']}ms CPU): detected pothole/cavity "
+                f"signature (p={round(p_prob * 100, 1)}%, {len(cv_result['detected_regions'])} localized region(s), "
+                f"sharpness={vm.get('sharpness_variance')})."
+            )
+        elif crack_pct >= 8.0 or any(k in text_low for k in ["crack", "alligator", "fissure"]):
+            cv_result["category"] = "road_crack"
+            vm["sub_type"] = "alligator_or_linear_crack"
+            cv_result["confidence_score"] = round(max(0.65, cv_result["confidence_score"]), 2)
+            cv_result["visual_evidence"] = (
+                f"CivicPulse-MobileNetV3-RoadNet ({onnx_res['inference_ms']}ms CPU): low cavity score "
+                f"(p={round(p_prob * 100, 1)}%) with elevated linear crack density ({crack_pct}%)."
+            )
+        else:
+            cv_result["category"] = "surface_damage" if n_prob < 0.78 else "other"
+            cv_result["visible_severity"] = "low" if n_prob >= 0.78 else "medium"
+            vm["sub_type"] = "intact_or_minor_wear" if n_prob >= 0.78 else "surface_raveling"
+            cv_result["confidence_score"] = round(max(0.60, n_prob), 2)
+            cv_result["visual_evidence"] = (
+                f"CivicPulse-MobileNetV3-RoadNet ({onnx_res['inference_ms']}ms CPU): normal pavement probability "
+                f"{round(n_prob * 100, 1)}% (pothole={round(p_prob * 100, 1)}%); minor wear / manual confirmation advised."
+            )
+
+        cv_result["analysis_source"] = "kaggle_mobilenetv3_onnx + cv_metrics"
+        cv_result["model_name"] = onnx_res["model_name"]
+        cv_result["model_version"] = onnx_res["model_version"]
+
+    # Optional Stage 3: External pretrained road damage object detector
     ext_result = await _call_external_detector(image_bytes)
     if ext_result and isinstance(ext_result.get("detections"), list) and ext_result["detections"]:
         cv_result["detected_regions"] = ext_result["detections"][:5]

@@ -676,8 +676,61 @@ export const IncidentDetails: React.FC = () => {
               <p className="text-xs text-[#5A6B7C]">Automated assessment pending.</p>
             )}
           </div>
+
+          {/* Repair Scope, Material & Cost Estimator */}
+          {incident.repair_cost_estimate && (
+            <div className="bg-white rounded-xl border border-[#DDE4EC] p-5 space-y-3 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-[#263746] uppercase tracking-wider">
+                  Repair Scope &amp; Budget Estimate
+                </h3>
+                <span className="text-[11px] font-mono font-bold text-[#167C80]">
+                  &#8377;{incident.repair_cost_estimate.estimated_cost_inr_min.toLocaleString('en-IN')} - &#8377;{incident.repair_cost_estimate.estimated_cost_inr_max.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <p className="text-xs font-semibold text-[#263746]">{incident.repair_cost_estimate.repair_method}</p>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC]">
+                  <span className="text-[#5A6B7C] block">Est. Area / Depth</span>
+                  <strong className="text-[#263746] font-mono">
+                    {incident.repair_cost_estimate.estimated_area_sqm} m&sup2; / {incident.repair_cost_estimate.recommended_depth_mm} mm
+                  </strong>
+                </div>
+                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC]">
+                  <span className="text-[#5A6B7C] block">Asphalt / Mix</span>
+                  <strong className="text-[#263746] font-mono">
+                    {incident.repair_cost_estimate.asphalt_or_concrete_kg} kg ({incident.repair_cost_estimate.tack_coat_liters}L tack)
+                  </strong>
+                </div>
+                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC]">
+                  <span className="text-[#5A6B7C] block">Crew Sizing</span>
+                  <strong className="text-[#263746] font-mono">
+                    {incident.repair_cost_estimate.crew_size} crew &middot; {incident.repair_cost_estimate.estimated_duration_hours}h
+                  </strong>
+                </div>
+                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC]">
+                  <span className="text-[#5A6B7C] block">SLA Repeat Status</span>
+                  <strong className={`font-mono ${incident.is_repeat_failure ? 'text-[#DC4C4C]' : 'text-[#39866A]'}`}>
+                    {incident.is_repeat_failure ? 'Repeat Failure (<=90d)' : 'First Occurrence'}
+                  </strong>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {incident.is_repeat_failure && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-[#DC4C4C] flex items-start gap-2.5">
+          <AlertOctagon className="w-5 h-5 flex-shrink-0 mt-0.5" />
+          <div>
+            <strong className="block font-semibold">Contractor SLA Repeat-Failure Alert (&le;90 Days)</strong>
+            <span>
+              This location falls within 35 meters of a previously closed road repair ({incident.previous_incident_id ? 'linked prior incident' : 'recent closure'}). Escalated for contractor quality audit and SLA penalty review.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Duplicate Candidate Alerts */}
       {incident.links && incident.links.some(l => l.relation_type === 'possible_duplicate_of') && (

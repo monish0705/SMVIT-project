@@ -1,0 +1,6 @@
+# Optional offline training dependencies (not needed for runtime/Vercel deployment)
+kagglehub>=0.3.0
+torch>=2.3.0
+torchvision>=0.18.0
+onnx>=1.16.0
+scikit-learn>=1.5.0

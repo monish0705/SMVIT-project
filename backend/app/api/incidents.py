@@ -140,16 +140,35 @@ def get_operations_analytics(db: Session = Depends(get_db)):
 
     hotspots.sort(key=lambda h: (h["incident_count"], h["avg_risk_score"]), reverse=True)
 
-    # 2. Division / Team Workload & Resolution Performance
+    # 2. Division / Team Workload, Contractor SLA & Repeat-Failure Tracking
     division_stats = {}
     sla_breaches = 0
+    repeat_failures = 0
     resolution_hours = []
     for inc in incidents:
         team = inc.assigned_team or "Unassigned"
         if team not in division_stats:
-            division_stats[team] = {"team": team, "total": 0, "open": 0, "resolved": 0, "avg_risk": 0.0, "_risk_sum": 0.0}
+            division_stats[team] = {
+                "team": team,
+                "total": 0,
+                "open": 0,
+                "resolved": 0,
+                "sla_breaches": 0,
+                "repeat_failures": 0,
+                "avg_risk": 0.0,
+                "_risk_sum": 0.0,
+            }
         division_stats[team]["total"] += 1
         division_stats[team]["_risk_sum"] += inc.risk_score
+        if getattr(inc, "is_repeat_failure", False):
+            repeat_failures += 1
+            if inc.previous_incident_id:
+                prev_inc = next((p for p in incidents if p.id == inc.previous_incident_id), None)
+                if prev_inc and prev_inc.assigned_team and prev_inc.assigned_team in division_stats:
+                    division_stats[prev_inc.assigned_team]["repeat_failures"] += 1
+            else:
+                division_stats[team]["repeat_failures"] += 1
+
         if inc.current_status in ["closed", "resolution_verified"]:
             division_stats[team]["resolved"] += 1
             if inc.closed_at and inc.created_at:
@@ -162,13 +181,16 @@ def get_operations_analytics(db: Session = Depends(get_db)):
             age_h = (now - c_at).total_seconds() / 3600.0
             if inc.risk_score >= 75.0 and age_h > 48.0:
                 sla_breaches += 1
+                division_stats[team]["sla_breaches"] += 1
 
     divisions = []
     for d in division_stats.values():
         d["avg_risk"] = round(d["_risk_sum"] / max(1, d["total"]), 1)
+        penalty_points = d["sla_breaches"] * 12 + d["repeat_failures"] * 20
+        d["sla_reliability_score"] = max(0, 100 - penalty_points)
         del d["_risk_sum"]
         divisions.append(d)
-    divisions.sort(key=lambda d: d["open"], reverse=True)
+    divisions.sort(key=lambda d: (d["sla_reliability_score"], -d["open"]))
 
     # 3. Evidence Provenance Breakdown
     provenance_counts = {}
@@ -184,6 +206,7 @@ def get_operations_analytics(db: Session = Depends(get_db)):
         "divisions": divisions,
         "provenance_breakdown": provenance_counts,
         "sla_breaches_48h_critical": sla_breaches,
+        "repeat_failure_count": repeat_failures,
         "avg_resolution_hours": round(sum(resolution_hours) / len(resolution_hours), 1) if resolution_hours else None,
     }
 
@@ -283,6 +306,7 @@ def list_incidents(
             original_image_url=f"/api/evidence/{first_asset.id}/original" if first_asset else None,
             annotated_image_url=f"/api/evidence/{first_asset.id}/annotated" if first_asset else None,
             assigned_team=inc.assigned_team,
+            is_repeat_failure=bool(getattr(inc, "is_repeat_failure", False)),
             created_at=inc.created_at,
             updated_at=inc.updated_at
         ))
@@ -405,6 +429,19 @@ def get_incident_detail(
         "timestamp": ae.timestamp
     } for ae in inc.audit_events]
 
+    from app.services.cost_estimator import estimate_repair_scope_and_cost
+    cost_est = inc.repair_cost_estimate
+    if not cost_est:
+        first_metrics = (asm_details[0].get("vision_metrics") if asm_details else {}) or {}
+        first_sev = (asm_details[0].get("visible_severity") if asm_details else "medium") or "medium"
+        cost_est = estimate_repair_scope_and_cost(
+            category=inc.category,
+            visible_severity=first_sev,
+            defect_area_pct=first_metrics.get("defect_area_pct"),
+            pavement_type=first_metrics.get("pavement_type", "asphalt"),
+            address=inc.readable_address,
+        )
+
     return IncidentDetailResponse(
         id=inc.id,
         incident_number=inc.incident_number,
@@ -428,6 +465,9 @@ def get_incident_detail(
         priority_recommendation=inc.priority_recommendation,
         assigned_to=inc.assigned_to,
         assigned_team=inc.assigned_team,
+        is_repeat_failure=bool(getattr(inc, "is_repeat_failure", False)),
+        previous_incident_id=getattr(inc, "previous_incident_id", None),
+        repair_cost_estimate=cost_est,
         created_at=inc.created_at,
         updated_at=inc.updated_at,
         closed_at=inc.closed_at,
@@ -659,15 +699,10 @@ async def upload_repair_resolution_evidence(
     )
     db.add(asset)
 
-    # Compare initial intake defect image vs post-repair photograph
+    # Compare initial intake defect image vs post-repair photograph (supports local disk & cloud object URLs)
+    from app.services.storage_service import download_cloud_object
     initial_asset = next((a for a in inc.evidence_assets if not a.is_repair_evidence), None)
-    before_bytes = None
-    if initial_asset and initial_asset.original_path and os.path.exists(initial_asset.original_path):
-        try:
-            with open(initial_asset.original_path, "rb") as f:
-                before_bytes = f.read()
-        except Exception:
-            before_bytes = None
+    before_bytes = download_cloud_object(initial_asset.original_path) if initial_asset else None
 
     from app.services.resolution_comparator import compare_before_after_repair_async
     comparison = await compare_before_after_repair_async(before_bytes, file_bytes)

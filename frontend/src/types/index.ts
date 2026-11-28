@@ -182,8 +182,23 @@ export interface IncidentSummary {
   original_image_url?: string;
   annotated_image_url?: string;
   assigned_team?: string;
+  is_repeat_failure?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface RepairCostEstimate {
+  estimated_area_sqm: number;
+  recommended_depth_mm: number;
+  repair_method: string;
+  asphalt_or_concrete_kg: number;
+  tack_coat_liters: number;
+  crew_size: number;
+  estimated_duration_hours: number;
+  estimated_cost_inr_min: number;
+  estimated_cost_inr_max: number;
+  currency: string;
+  arterial_traffic_control_included: boolean;
 }
 
 export interface IncidentDetailResponse extends IncidentSummary {
@@ -193,6 +208,9 @@ export interface IncidentDetailResponse extends IncidentSummary {
   evidence_confidence_score: number;
   priority_recommendation?: string;
   assigned_to?: string;
+  is_repeat_failure?: boolean;
+  previous_incident_id?: string | null;
+  repair_cost_estimate?: RepairCostEstimate | null;
   closed_at?: string;
   sha256?: string;
   after_repair_image_url?: string | null;
@@ -236,10 +254,14 @@ export interface AnalyticsResponse {
     total: number;
     open: number;
     resolved: number;
+    sla_breaches?: number;
+    repeat_failures?: number;
+    sla_reliability_score?: number;
     avg_risk: number;
   }>;
   provenance_breakdown: Record<string, number>;
   sla_breaches_48h_critical: number;
+  repeat_failure_count?: number;
   avg_resolution_hours: number | null;
 }
 

@@ -108,6 +108,9 @@ class IncidentDetailResponse(BaseModel):
     priority_recommendation: Optional[str] = None
     assigned_to: Optional[str] = None
     assigned_team: Optional[str] = None
+    is_repeat_failure: bool = False
+    previous_incident_id: Optional[str] = None
+    repair_cost_estimate: Optional[Dict[str, Any]] = None
     created_at: datetime
     updated_at: datetime
     closed_at: Optional[datetime] = None
@@ -144,6 +147,7 @@ class IncidentSummary(BaseModel):
     original_image_url: Optional[str] = None
     annotated_image_url: Optional[str] = None
     assigned_team: Optional[str] = None
+    is_repeat_failure: bool = False
     created_at: datetime
     updated_at: datetime
 

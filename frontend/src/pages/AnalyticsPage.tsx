@@ -50,7 +50,7 @@ export const AnalyticsPage: React.FC = () => {
       </div>
 
       {/* Top Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white p-4 rounded-xl border border-[#DDE4EC]">
           <span className="text-xs text-[#5A6B7C] font-medium">Recurring Hotspot Corridors</span>
           <div className="text-2xl font-bold text-[#DC4C4C] mt-1 tabular-nums">{analytics.recurring_clusters.length}</div>
@@ -60,6 +60,11 @@ export const AnalyticsPage: React.FC = () => {
           <span className="text-xs text-[#5A6B7C] font-medium">Critical SLA Breaches (&gt;48h)</span>
           <div className="text-2xl font-bold text-[#D99A32] mt-1 tabular-nums">{analytics.sla_breaches_48h_critical}</div>
           <span className="text-[11px] text-[#5A6B7C]">Open risk &ge; 75 over 48 hours</span>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-[#DDE4EC]">
+          <span className="text-xs text-[#5A6B7C] font-medium">Repeat Patch Failures (&le;90d)</span>
+          <div className="text-2xl font-bold text-[#DC4C4C] mt-1 tabular-nums">{analytics.repeat_failure_count ?? 0}</div>
+          <span className="text-[11px] text-[#5A6B7C]">Re-opened within 35m of repair</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-[#DDE4EC]">
           <span className="text-xs text-[#5A6B7C] font-medium">Avg Resolution Time</span>
@@ -144,21 +149,36 @@ export const AnalyticsPage: React.FC = () => {
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F6F8FA] text-[#5A6B7C] text-[10px] uppercase border-b border-[#DDE4EC]">
                 <tr>
-                  <th className="px-4 py-2.5">Division / Team</th>
+                  <th className="px-4 py-2.5">Division / Contractor</th>
                   <th className="px-4 py-2.5">Open</th>
                   <th className="px-4 py-2.5">Resolved</th>
-                  <th className="px-4 py-2.5">Avg Risk</th>
+                  <th className="px-4 py-2.5">SLA Breaches</th>
+                  <th className="px-4 py-2.5">Repeat Fail</th>
+                  <th className="px-4 py-2.5">Reliability</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DDE4EC]">
-                {analytics.divisions.map((d) => (
-                  <tr key={d.team}>
-                    <td className="px-4 py-2.5 font-medium text-[#263746]">{d.team}</td>
-                    <td className="px-4 py-2.5 font-mono text-[#D99A32] font-semibold">{d.open}</td>
-                    <td className="px-4 py-2.5 font-mono text-[#39866A] font-semibold">{d.resolved}</td>
-                    <td className="px-4 py-2.5 font-mono text-[#263746]">{d.avg_risk}</td>
-                  </tr>
-                ))}
+                {analytics.divisions.map((d) => {
+                  const score = d.sla_reliability_score ?? 100;
+                  return (
+                    <tr key={d.team}>
+                      <td className="px-4 py-2.5 font-medium text-[#263746]">{d.team}</td>
+                      <td className="px-4 py-2.5 font-mono text-[#D99A32] font-semibold">{d.open}</td>
+                      <td className="px-4 py-2.5 font-mono text-[#39866A] font-semibold">{d.resolved}</td>
+                      <td className="px-4 py-2.5 font-mono text-[#DC4C4C]">{d.sla_breaches ?? 0}</td>
+                      <td className="px-4 py-2.5 font-mono text-[#DC4C4C]">{d.repeat_failures ?? 0}</td>
+                      <td className="px-4 py-2.5">
+                        <span className={`px-2 py-0.5 rounded font-mono text-[11px] font-semibold border ${
+                          score >= 85 ? 'bg-emerald-50 text-[#39866A] border-emerald-200' :
+                          score >= 60 ? 'bg-amber-50 text-[#9A6700] border-amber-200' :
+                          'bg-red-50 text-[#DC4C4C] border-red-200'
+                        }`}>
+                          {score}/100
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
