@@ -5,8 +5,8 @@
 ### AI-Powered Road Infrastructure Failure Intelligence, GeoProof Verification & Municipal Operations Platform
 
 [![Live Deployment](https://img.shields.io/badge/Live%20App-smvit--project.vercel.app-167C80?style=for-the-badge&logo=vercel&logoColor=white)](https://smvit-project.vercel.app/)
-[![ONNX Accuracy](https://img.shields.io/badge/ONNX%20Accuracy-98.81%25-39866A?style=for-the-badge&logo=onnx&logoColor=white)](#-ai--computer-vision-pipeline)
-[![Inference Speed](https://img.shields.io/badge/CPU%20Inference-1.52%20ms-3979B7?style=for-the-badge)](#-ai--computer-vision-pipeline)
+[![ONNX Accuracy](https://img.shields.io/badge/ONNX%20Accuracy-95.19%25%20(4--Class)-39866A?style=for-the-badge&logo=onnx&logoColor=white)](#-ai--computer-vision-pipeline)
+[![Inference Speed](https://img.shields.io/badge/CPU%20Inference-2.17%20ms-3979B7?style=for-the-badge)](#-ai--computer-vision-pipeline)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20PostgreSQL-172B3A?style=for-the-badge&logo=fastapi&logoColor=white)](#-tech-stack)
 [![React PWA](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite%20PWA-167C80?style=for-the-badge&logo=react&logoColor=white)](#-tech-stack)
 
@@ -45,7 +45,7 @@ flowchart LR
 
   subgraph Backend["FastAPI + ML Engine (Python 3.12)"]
     AUTH["JWT + bcrypt RBAC"]
-    ONNX["CivicPulse-MobileNetV3-RoadNet (ONNX 1.52ms)"]
+    ONNX["CivicPulse-MobileNetV3-RoadNet v3 (ONNX 2.17ms)"]
     GEO["GeoProof EXIF + SHA-256 + dHash"]
     RISK["5-Factor Risk + INR Cost Estimator"]
     SLA["Duplicate + 90-Day Repeat-Failure Tracker"]
@@ -97,15 +97,15 @@ Production mode (`VITE_DEMO_MODE=false`) gates demo role switchers and protects 
 
 ## AI & Computer Vision Pipeline
 
-### 1. Custom Kaggle-Trained ONNX Model (`CivicPulse-MobileNetV3-RoadNet` v2.0.0)
-Trained offline via [`backend/train_pothole_model.py`](./backend/train_pothole_model.py) on **1,263 SHA-256 deduplicated real-world road images** (`sachinpatel21/pothole-image-dataset` + `atulyakumar98/pothole-detection-dataset`) and exported to a self-contained **3.83 MB** ONNX model ([`pothole_mobilenetv3.onnx`](./backend/app/ml_models/pothole_mobilenetv3.onnx)):
+### 1. Custom Kaggle-Trained 4-Class ONNX Model (`CivicPulse-MobileNetV3-RoadNet` v3.0.0)
+Trained offline via [`backend/train_pothole_model.py`](./backend/train_pothole_model.py) using **MobileNetV3-Large** across **4 classes** (`normal_road`, `pothole`, `road_damage`, `non_road`) on **3,114 curated images across 2,697 unique base scenes** (`programmerrdai/road-issues-detection-dataset` + `sachinpatel21/pothole-image-dataset` + `atulyakumar98/pothole-detection-dataset`, with **4,177** Roboflow cutout artifacts removed and **strict group-level splitting** for zero augmentation leakage), exported to a self-contained **12.27 MB** ONNX model ([`pothole_mobilenetv3.onnx`](./backend/app/ml_models/pothole_mobilenetv3.onnx)):
 
 | Metric | Measured Result | Details |
 | :--- | :---: | :--- |
-| **Validation Accuracy** | **98.81%** | Stratified 80/20 split across 1,263 unique images (36 duplicates removed) |
-| **Precision / Recall / F1** | **98.39% / 100.0% / 0.9919** | ROC-AUC: **0.9998** &middot; Confusion Matrix: `[[67, 3], [0, 183]]` |
-| **CPU Inference Latency** | **1.52 ms** (avg) | ~2.3–2.7 ms normal roads; ~16–23 ms potholes with batched 3&times;2 CNN crop boxes |
-| **OOD Road Segregation** | `r_sim >= 0.18` | Flags unrelated/non-road uploads (`non_road_scene`) to `needs_review` |
+| **4-Class Validation Accuracy** | **95.19%** | Zero-leakage group-stratified split (`2,574` train / `540` unseen val scenes) |
+| **Weighted F1 / Macro F1** | **0.9521 / 0.8901** | OvR Macro ROC-AUC: **0.9904** (`98.6%` normal, `94.9%` pothole, `98.8%` non-road recall) |
+| **CPU Inference Latency** | **2.17 ms** (avg) | ~3–6 ms full-frame classification; ~26–30 ms with batched 3&times;2 CNN crop boxes |
+| **Dual-Centroid Segregation** | **99.41% Non-Road Rejected** | Combines explicit `non_road` softmax + `road_centroid` vs `non_road_centroid` margin (`99.19%` roads kept) |
 
 ### 2. Core Intelligence Engines
 - **GeoProof Evidence Pipeline:** Separates `photo_exif` (EXIF DMS GPS & capture timestamp) from `device_gps_at_capture`, `device_gps_at_submission`, and `manual_map_pin`; computes SHA-256 + 64-bit dHash and burns a tamper-evident watermark banner.
@@ -144,7 +144,7 @@ MINI-PROJECT/
 │   ├── app/
 │   │   ├── api/             # auth, reports, incidents, evidence, work_orders, location, copilot, audit, settings
 │   │   ├── core/            # config, database (+ auto schema migration), security, bootstrap
-│   │   ├── ml_models/       # pothole_mobilenetv3.onnx (3.83 MB) & model_metrics.json
+│   │   ├── ml_models/       # pothole_mobilenetv3.onnx (12.27 MB) & model_metrics.json
 │   │   ├── models/          # 10 SQLAlchemy tables (Incident, EvidenceAsset, Assessment, WorkOrder, etc.)
 │   │   ├── schemas/         # Pydantic v2 contracts
 │   │   └── services/        # fast_vision_onnx, image_analysis, geoproof, exif_parser, cost_estimator,
