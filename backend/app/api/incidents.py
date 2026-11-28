@@ -40,47 +40,71 @@ router = APIRouter(prefix="/incidents", tags=["Incidents & Operations"])
 
 @router.get("/stats", response_model=IncidentStatsResponse)
 def get_incident_statistics(db: Session = Depends(get_db)):
-    """Aggregate statistics for the executive operations dashboard."""
-    total = db.query(Incident).count()
-    open_count = db.query(Incident).filter(Incident.current_status.notin_(["closed", "rejected"])).count()
-    critical_count = db.query(Incident).filter(
-        Incident.risk_score >= 75.0,
-        Incident.current_status.notin_(["closed", "rejected"])
-    ).count()
-    awaiting_verification = db.query(Incident).filter(
-        Incident.current_status.in_(["candidate", "needs_review", "corroborated"])
-    ).count()
-    assigned_count = db.query(Incident).filter(Incident.current_status.in_(["assigned", "in_progress"])).count()
-    repair_claimed_count = db.query(Incident).filter(Incident.current_status == "repair_claimed").count()
-    resolution_pending_count = db.query(Incident).filter(Incident.current_status == "resolution_pending_review").count()
-    resolved_count = db.query(Incident).filter(Incident.current_status.in_(["resolution_verified", "closed"])).count()
+    """Aggregate statistics for the executive operations dashboard in a single SQL query."""
+    rows = db.query(
+        Incident.category,
+        Incident.current_status,
+        Incident.risk_score,
+        Incident.created_at,
+    ).all()
 
-    # By category
-    cat_rows = db.query(Incident.category, func.count(Incident.id)).group_by(Incident.category).all()
-    by_category = {cat: count for cat, count in cat_rows}
+    total = len(rows)
+    open_count = 0
+    critical_count = 0
+    awaiting_verification = 0
+    assigned_count = 0
+    repair_claimed_count = 0
+    resolution_pending_count = 0
+    resolved_count = 0
+    by_category: dict = {}
+    by_status: dict = {}
+    by_priority = {"Low": 0, "Medium": 0, "High": 0}
 
-    # By status
-    status_rows = db.query(Incident.current_status, func.count(Incident.id)).group_by(Incident.current_status).all()
-    by_status = {st: count for st, count in status_rows}
-
-    # Priority distribution (Low < 40, Medium 40-74, High >= 75)
-    by_priority = {
-        "Low": db.query(Incident).filter(Incident.risk_score < 40.0).count(),
-        "Medium": db.query(Incident).filter(Incident.risk_score >= 40.0, Incident.risk_score < 75.0).count(),
-        "High": db.query(Incident).filter(Incident.risk_score >= 75.0).count()
-    }
-
-    # Daily trend for the past 7 days
-    daily_trend = []
     now = datetime.now(timezone.utc)
-    for i in range(6, -1, -1):
-        day_start = (now - timedelta(days=i)).replace(hour=0, minute=0, second=0, microsecond=0)
-        day_end = day_start + timedelta(days=1)
-        cnt = db.query(Incident).filter(Incident.created_at >= day_start, Incident.created_at < day_end).count()
-        daily_trend.append({
-            "date": day_start.strftime("%b %d"),
-            "reports": cnt
-        })
+    day_starts = [
+        (now - timedelta(days=i)).replace(hour=0, minute=0, second=0, microsecond=0)
+        for i in range(6, -1, -1)
+    ]
+    day_counts = [0] * 7
+
+    for cat, st, risk, c_at in rows:
+        by_category[cat] = by_category.get(cat, 0) + 1
+        by_status[st] = by_status.get(st, 0) + 1
+
+        if st not in ("closed", "rejected"):
+            open_count += 1
+            if (risk or 0.0) >= 75.0:
+                critical_count += 1
+        if st in ("candidate", "needs_review", "corroborated"):
+            awaiting_verification += 1
+        if st in ("assigned", "in_progress"):
+            assigned_count += 1
+        if st == "repair_claimed":
+            repair_claimed_count += 1
+        if st == "resolution_pending_review":
+            resolution_pending_count += 1
+        if st in ("resolution_verified", "closed"):
+            resolved_count += 1
+
+        r_val = risk or 0.0
+        if r_val < 40.0:
+            by_priority["Low"] += 1
+        elif r_val < 75.0:
+            by_priority["Medium"] += 1
+        else:
+            by_priority["High"] += 1
+
+        if c_at:
+            c_utc = c_at.replace(tzinfo=timezone.utc) if c_at.tzinfo is None else c_at
+            for idx, d_start in enumerate(day_starts):
+                if d_start <= c_utc < (d_start + timedelta(days=1)):
+                    day_counts[idx] += 1
+                    break
+
+    daily_trend = [
+        {"date": day_starts[idx].strftime("%b %d"), "reports": day_counts[idx]}
+        for idx in range(7)
+    ]
 
     return IncidentStatsResponse(
         total_incidents=total,
@@ -281,7 +305,9 @@ def list_incidents(
     if submitted_by:
         query = query.filter(Incident.observations.any(Observation.submitted_by.ilike(f"%{submitted_by}%")))
 
-    # Default sort by risk_score desc, updated_at desc
+    # Default sort by risk_score desc, updated_at desc with eager loading (no N+1 queries)
+    from sqlalchemy.orm import selectinload
+    query = query.options(selectinload(Incident.evidence_assets), selectinload(Incident.observations))
     query = query.order_by(Incident.risk_score.desc(), Incident.updated_at.desc())
     items = query.offset(offset).limit(limit).all()
 

@@ -205,7 +205,7 @@ export const CitizenPortal: React.FC = () => {
                 <div className="flex items-start gap-3 min-w-0">
                   {inc.annotated_image_url || inc.original_image_url ? (
                     <img
-                      src={inc.annotated_image_url || inc.original_image_url}
+                      src={(inc.annotated_image_url || inc.original_image_url || '').replace('/annotated', '/thumbnail')}
                       alt={inc.incident_number}
                       loading="lazy"
                       onError={(e) => {

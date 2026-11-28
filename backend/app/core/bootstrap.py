@@ -435,13 +435,24 @@ DEMO_SCENARIOS = [
 
 
 def seed_database():
-    """Ensure tables and default user accounts exist; optionally seed synthetic scenarios when SEED_DEMO_DATA=true."""
+    """Fast-path check for existing schema & users; creates tables/columns/users only when missing."""
+    from sqlalchemy import text
     from app.core.database import ensure_schema_columns
-    Base.metadata.create_all(bind=engine)
-    ensure_schema_columns()
-    db = SessionLocal()
+    from app.core.config import settings
 
+    db = SessionLocal()
     try:
+        # Fast 1-query check: if schema columns & users already exist and SEED_DEMO_DATA is false, skip DDL
+        try:
+            has_user = db.execute(text("SELECT id FROM users LIMIT 1")).first()
+            db.execute(text("SELECT inline_thumbnail_b64 FROM evidence_assets LIMIT 1")).first()
+            if has_user and not settings.SEED_DEMO_DATA:
+                return
+        except Exception:
+            db.rollback()
+
+        Base.metadata.create_all(bind=engine)
+        ensure_schema_columns()
         # Backfill CV metrics and repair evidence on existing synthetic records if needed
         existing_incs = db.query(Incident).all()
         if db.query(User).count() > 0 and len(existing_incs) >= 15:
