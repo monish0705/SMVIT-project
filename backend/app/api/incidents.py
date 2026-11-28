@@ -669,7 +669,8 @@ async def upload_repair_resolution_evidence(
         except Exception:
             before_bytes = None
 
-    comparison = compare_before_after_repair(before_bytes, file_bytes)
+    from app.services.resolution_comparator import compare_before_after_repair_async
+    comparison = await compare_before_after_repair_async(before_bytes, file_bytes)
     comp_assessment = Assessment(
         observation_id=obs.id,
         incident_id=inc.id,

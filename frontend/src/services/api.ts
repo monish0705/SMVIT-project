@@ -59,6 +59,14 @@ export const api = {
     });
   },
 
+  async register(email: string, full_name: string, password: string, organization?: string) {
+    return request<{ access_token: string; token_type: string; role: UserRole; user_id: string; full_name: string }>('/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, full_name, password, organization }),
+    });
+  },
+
   async getMe() {
     return request<User>('/auth/me');
   },
@@ -308,6 +316,18 @@ export const api = {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
+    });
+  },
+
+  async testOpenAI() {
+    return request<{ ok: boolean; model?: string; detail: string }>('/settings/test-openai', {
+      method: 'POST',
+    });
+  },
+
+  async purgeDemoData() {
+    return request<{ status: string; removed_demo_incidents: number }>('/settings/demo-data', {
+      method: 'DELETE',
     });
   }
 };

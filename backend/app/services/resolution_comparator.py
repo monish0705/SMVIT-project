@@ -105,3 +105,32 @@ def compare_before_after_repair(
         "requires_human_approval": True,
     }
 
+
+async def compare_before_after_repair_async(
+    before_bytes: Optional[bytes],
+    after_bytes: bytes,
+) -> Dict[str, Any]:
+    """Run deterministic CV before/after comparison and optionally enrich with OpenAI Vision audit."""
+    base = compare_before_after_repair(before_bytes, after_bytes)
+    if not base.get("compared") or not before_bytes:
+        return base
+
+    from app.core.config import settings
+    if settings.OPENAI_API_KEY and settings.OPENAI_API_KEY.strip():
+        from app.services.openai_vision import compare_repair_with_openai
+
+        oa_cmp = await compare_repair_with_openai(before_bytes, after_bytes)
+        if oa_cmp:
+            quality = oa_cmp.get("repair_quality", "")
+            same_loc = oa_cmp.get("same_location_likely", True)
+            resolved = oa_cmp.get("defect_resolved_visually", False)
+            oa_summary = oa_cmp.get("summary", "")
+            if not same_loc or quality == "different_location":
+                base["defect_reduction_assessment"] = "location_mismatch_review_needed"
+            elif resolved and quality in ("permanent_hot_mix", "temporary_patch"):
+                base["defect_reduction_assessment"] = "significant_improvement"
+            if oa_summary:
+                base["summary"] = f"[OpenAI Vision Audit: {quality}] {oa_summary} | CV delta: {base['before_cavity_pct']}% -> {base['after_cavity_pct']}% cavities."
+            base["requires_human_approval"] = True
+    return base
+

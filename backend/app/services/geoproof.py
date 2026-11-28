@@ -253,15 +253,21 @@ def process_intake_image(
         ann_path = Path(settings.ANNOTATED_PATH) / ann_filename
         annotated_img.save(ann_path, format="JPEG", quality=92)
 
+        # Optional durable cloud object storage (Supabase Storage or S3 / R2)
+        from app.services.storage_service import upload_evidence_object
+        cloud_orig = upload_evidence_object(f"originals/{orig_filename}", orig_path.read_bytes(), "image/jpeg")
+        cloud_thumb = upload_evidence_object(f"thumbnails/{thumb_filename}", thumb_path.read_bytes(), "image/jpeg")
+        cloud_ann = upload_evidence_object(f"annotated/{ann_filename}", ann_path.read_bytes(), "image/jpeg")
+
     return {
         "sha256": sha256,
         "perceptual_hash": dhash,
         "width": width,
         "height": height,
         "file_size": len(file_bytes),
-        "original_path": str(orig_path),
-        "annotated_path": str(ann_path),
-        "thumbnail_path": str(thumb_path),
+        "original_path": cloud_orig or str(orig_path),
+        "annotated_path": cloud_ann or str(ann_path),
+        "thumbnail_path": cloud_thumb or str(thumb_path),
         "original_filename": orig_filename,
         "annotated_filename": ann_filename,
         "thumbnail_filename": thumb_filename

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   PlusCircle,
@@ -7,7 +7,9 @@ import {
   WifiOff,
   Download,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
+  LogIn,
+  X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePWA } from '../context/PWAContext';
@@ -18,9 +20,39 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
-  const { user, role, switchDemoRole } = useAuth();
+  const { user, role, isAuthenticated, login, register, logout, switchDemoRole } = useAuth();
   const { isOnline, pendingDraftCount, canInstall, promptInstall, syncAllDrafts, syncing } = usePWA();
   const navigate = useNavigate();
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [organization, setOrganization] = useState('Bengaluru Citizen');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthSubmitting(true);
+    try {
+      if (authMode === 'login') {
+        await login(email, password);
+      } else {
+        await register(email, fullName, password, organization);
+      }
+      setAuthModalOpen(false);
+      setEmail('');
+      setPassword('');
+      navigate('/');
+    } catch (err: any) {
+      setAuthError(err.message || 'Authentication failed.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
 
   const handleRoleChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newRole = e.target.value as UserRole;
@@ -110,6 +142,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           <span>Report Issue</span>
         </button>
 
+        {/* Account / Sign In Button */}
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 lg:bg-[#F6F8FA] hover:bg-slate-200/60 text-white lg:text-[#263746] border border-white/20 lg:border-[#DDE4EC] text-xs font-medium transition"
+        >
+          <LogIn className="w-3.5 h-3.5 text-teal-300 lg:text-[#167C80]" />
+          <span>{isAuthenticated ? 'Account' : 'Sign In'}</span>
+        </button>
+
         {/* User Avatar Pill (Desktop) */}
         <div className="hidden xl:flex items-center gap-2 pl-2 border-l border-[#DDE4EC] text-xs">
           <div className="w-7 h-7 rounded-full bg-[#172B3A] text-white flex items-center justify-center font-bold text-[11px]">
@@ -121,6 +163,126 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           </div>
         </div>
       </div>
+
+      {/* Real Multi-User Sign In / Registration Modal */}
+      {authModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#DDE4EC] max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#263746]">
+                {authMode === 'login' ? 'Sign In to CivicPulse AI' : 'Create Citizen Account'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                className="p-1 rounded-lg text-[#5A6B7C] hover:bg-[#F6F8FA]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isAuthenticated && user && (
+              <div className="p-3 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC] text-xs flex items-center justify-between">
+                <div>
+                  <span className="font-semibold text-[#263746] block">{user.full_name}</span>
+                  <span className="text-[#5A6B7C]">{user.email} &middot; {user.role.replace(/_/g, ' ')}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setAuthModalOpen(false);
+                  }}
+                  className="px-2.5 py-1 rounded bg-red-50 text-[#DC4C4C] border border-red-200 font-semibold"
+                >
+                  Sign Out
+                </button>
+              </div>
+            )}
+
+            <div className="flex gap-2 border-b border-[#DDE4EC] pb-2 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => { setAuthMode('login'); setAuthError(null); }}
+                className={`px-3 py-1.5 rounded-lg ${authMode === 'login' ? 'bg-[#167C80] text-white' : 'text-[#5A6B7C] hover:bg-[#F6F8FA]'}`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAuthMode('register'); setAuthError(null); }}
+                className={`px-3 py-1.5 rounded-lg ${authMode === 'register' ? 'bg-[#167C80] text-white' : 'text-[#5A6B7C] hover:bg-[#F6F8FA]'}`}
+              >
+                Register Account
+              </button>
+            </div>
+
+            {authError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-[#DC4C4C]">
+                {authError}
+              </div>
+            )}
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3 text-xs">
+              {authMode === 'register' && (
+                <>
+                  <div>
+                    <label className="block font-semibold text-[#263746] mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g. Karthik Narayan"
+                      className="w-full px-3 py-2 rounded-lg border border-[#DDE4EC] bg-[#F6F8FA] text-[#263746]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#263746] mb-1">Ward / Organization</label>
+                    <input
+                      type="text"
+                      value={organization}
+                      onChange={(e) => setOrganization(e.target.value)}
+                      placeholder="e.g. Indiranagar Resident"
+                      className="w-full px-3 py-2 rounded-lg border border-[#DDE4EC] bg-[#F6F8FA] text-[#263746]"
+                    />
+                  </div>
+                </>
+              )}
+              <div>
+                <label className="block font-semibold text-[#263746] mb-1">Email</label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full px-3 py-2 rounded-lg border border-[#DDE4EC] bg-[#F6F8FA] text-[#263746]"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#263746] mb-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  className="w-full px-3 py-2 rounded-lg border border-[#DDE4EC] bg-[#F6F8FA] text-[#263746]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authSubmitting}
+                className="w-full py-2.5 rounded-lg bg-[#167C80] hover:bg-[#116265] text-white font-semibold transition"
+              >
+                {authSubmitting ? 'Processing...' : authMode === 'login' ? 'Sign In' : 'Create Account'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

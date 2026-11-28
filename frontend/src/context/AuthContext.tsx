@@ -8,6 +8,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, pass: string) => Promise<void>;
+  register: (email: string, fullName: string, pass: string, org?: string) => Promise<void>;
   switchDemoRole: (targetRole: UserRole) => Promise<void>;
   logout: () => void;
 }
@@ -69,6 +70,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const register = async (email: string, fullName: string, pass: string, org?: string) => {
+    setIsLoading(true);
+    try {
+      const res = await api.register(email, fullName, pass, org);
+      setAuthToken(res.access_token);
+      const profile = await api.getMe();
+      setUser(profile);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const switchDemoRole = async (targetRole: UserRole) => {
     setIsLoading(true);
     try {
@@ -97,6 +110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !!user,
         isLoading,
         login,
+        register,
         switchDemoRole,
         logout,
       }}

@@ -227,9 +227,12 @@ async def submit_report(
     )
 
     # Determine initial operational status
+    is_road_infra = ai_result.get("vision_metrics", {}).get("is_road_infrastructure", True)
     initial_status = "candidate"
     if location_status == "pending":
         initial_status = "needs_location"
+    elif not is_road_infra:
+        initial_status = "needs_review"  # Segregated non-road/spam upload for triage
     elif duplicate_matches and duplicate_matches[0].score >= 0.75:
         initial_status = "needs_review"  # Flag for review due to strong duplicate candidate
     elif risk_info["breakdown"]["emergency_escalation"]:

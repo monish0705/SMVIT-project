@@ -97,3 +97,91 @@ def test_operations_analytics_and_detail_metrics(client):
     assert detail["assessments"][0]["vision_metrics"]
 
 
+def test_openai_vision_segregation_and_classification(monkeypatch):
+    import asyncio
+    import io
+    import json
+    from PIL import Image
+    from app.core.config import settings
+    from app.services.image_analysis import analyze_defect_image
+
+    img = Image.new("RGB", (640, 480), (70, 75, 82))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    raw_bytes = buf.getvalue()
+
+    class MockResponse:
+        status_code = 200
+        def json(self):
+            return {
+                "choices": [{
+                    "message": {
+                        "content": json.dumps({
+                            "is_road_infrastructure": False,
+                            "segregation_label": "non_road_scene",
+                            "category": "other",
+                            "sub_type": "non_road_object",
+                            "pavement_type": "unknown",
+                            "visible_severity": "low",
+                            "image_quality": "good",
+                            "hazard_flags": [],
+                            "detected_regions": [],
+                            "visual_evidence": "Indoor photo unrelated to road infrastructure.",
+                            "uncertainties": ["Non-road upload segregated for triage."],
+                            "confidence_score": 0.94,
+                        })
+                    }
+                }]
+            }
+
+    class MockAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def post(self, *args, **kwargs):
+            return MockResponse()
+
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-test-mock-key")
+    monkeypatch.setattr("httpx.AsyncClient", MockAsyncClient)
+
+    result = asyncio.run(analyze_defect_image(raw_bytes, "test upload"))
+    assert result["analysis_source"] == "openai_vision + cv_metrics"
+    assert result["category"] == "other"
+    assert result["vision_metrics"]["is_road_infrastructure"] is False
+    assert result["vision_metrics"]["segregation_label"] == "non_road_scene"
+    assert result["vision_metrics"]["sub_type"] == "non_road_object"
+
+
+def test_citizen_registration_and_settings_status(client):
+    import uuid
+    unique_email = f"citizen_{uuid.uuid4().hex[:8]}@example.com"
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": unique_email,
+            "full_name": "Karthik N",
+            "password": "StrongPassword123",
+            "organization": "Indiranagar Ward",
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    token = reg.json()["access_token"]
+    assert reg.json()["role"] == "citizen"
+
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["email"] == unique_email
+
+    st = client.get("/api/settings/status")
+    assert st.status_code == 200
+    st_json = st.json()
+    assert "openai_api_configured" in st_json
+    assert "openai_model" in st_json
+    assert "synthetic_demo_incidents" in st_json
+    assert "real_incidents" in st_json
+
+
+

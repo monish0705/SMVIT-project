@@ -564,7 +564,8 @@ def seed_database():
                 db.add(u)
         db.commit()
 
-        if db.query(Incident).count() >= 15:
+        from app.core.config import settings
+        if not settings.SEED_DEMO_DATA or db.query(Incident).count() >= 15:
             return
 
         created_incidents = {}

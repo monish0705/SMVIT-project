@@ -27,9 +27,13 @@ export const SettingsPage: React.FC = () => {
   });
   const [savingWeights, setSavingWeights] = useState(false);
   const [weightMsg, setWeightMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [aiTestMsg, setAiTestMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [testingAi, setTestingAi] = useState(false);
+  const [purgingDemo, setPurgingDemo] = useState(false);
+  const [purgeMsg, setPurgeMsg] = useState<string | null>(null);
   const { role, switchDemoRole } = useAuth();
 
-  useEffect(() => {
+  const loadSettings = () => {
     Promise.all([api.getSettingsStatus(), api.getDemoUsers()])
       .then(([s, u]) => {
         setSettingsStatus(s);
@@ -45,7 +49,38 @@ export const SettingsPage: React.FC = () => {
         }
       })
       .catch(err => console.error('Failed to load settings:', err));
+  };
+
+  useEffect(() => {
+    loadSettings();
   }, []);
+
+  const handleTestOpenAI = async () => {
+    setTestingAi(true);
+    setAiTestMsg(null);
+    try {
+      const res = await api.testOpenAI();
+      setAiTestMsg({ type: res.ok ? 'ok' : 'err', text: res.detail });
+    } catch (err: any) {
+      setAiTestMsg({ type: 'err', text: err.message || 'OpenAI test failed.' });
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const handlePurgeDemo = async () => {
+    setPurgingDemo(true);
+    setPurgeMsg(null);
+    try {
+      const res = await api.purgeDemoData();
+      setPurgeMsg(`Removed ${res.removed_demo_incidents} synthetic demo incident(s). Real-world incidents preserved.`);
+      loadSettings();
+    } catch (err: any) {
+      setPurgeMsg(err.message || 'Failed to purge synthetic demo data.');
+    } finally {
+      setPurgingDemo(false);
+    }
+  };
 
   const weightSum = Number(
     (weights.severity + weights.exposure + weights.criticality + weights.hazard + weights.time_unresolved).toFixed(2)
@@ -108,26 +143,51 @@ export const SettingsPage: React.FC = () => {
               </span>
             </div>
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
-              <span className="text-[#5A6B7C]">Gemini Visual Interpretation:</span>
-              {settingsStatus?.gemini_api_configured ? (
-                <span className="text-[#39866A] font-semibold">Enabled ({settingsStatus?.gemini_model})</span>
+              <span className="text-[#5A6B7C]">OpenAI Vision (Segregation &amp; Classification):</span>
+              {settingsStatus?.openai_api_configured ? (
+                <span className="text-[#39866A] font-semibold">Enabled ({settingsStatus?.openai_model || 'gpt-4o-mini'})</span>
               ) : (
                 <span className="text-[#D99A32] font-medium flex items-center gap-1">
-                  <Info className="w-3.5 h-3.5" /> Not configured (CV + Heuristics active)
+                  <Info className="w-3.5 h-3.5" /> Set OPENAI_API_KEY in backend/.env
                 </span>
               )}
             </div>
+            <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
+              <span className="text-[#5A6B7C]">Gemini Visual Interpretation (Fallback):</span>
+              {settingsStatus?.gemini_api_configured ? (
+                <span className="text-[#39866A] font-semibold">Enabled ({settingsStatus?.gemini_model})</span>
+              ) : (
+                <span className="text-[#5A6B7C] font-medium">Optional fallback</span>
+              )}
+            </div>
+            {['admin', 'operator'].includes(role) && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleTestOpenAI}
+                  disabled={testingAi}
+                  className="px-3 py-1.5 rounded-lg bg-[#172B3A] hover:bg-[#263746] disabled:opacity-60 text-white text-xs font-semibold transition"
+                >
+                  {testingAi ? 'Testing OpenAI Key...' : 'Test OpenAI Connection'}
+                </button>
+                {aiTestMsg && (
+                  <span className={`text-[11px] font-medium ${aiTestMsg.type === 'ok' ? 'text-[#39866A]' : 'text-[#DC4C4C]'}`}>
+                    {aiTestMsg.text}
+                  </span>
+                )}
+              </div>
+            )}
             <p className="text-[11px] text-[#5A6B7C] leading-relaxed">
-              Every uploaded photograph runs local Pillow sharpness, exposure, and patch-contrast segmentation. Gemini optionally supplements visual interpretation without replacing human engineering approval.
+              Every uploaded photograph runs local Pillow sharpness/segmentation plus OpenAI Vision (when configured) to segregate non-road uploads, classify defects, and audit before/after repairs.
             </p>
           </div>
         </div>
 
-        {/* Card 2: Database & GIS Storage */}
+        {/* Card 2: Database & GIS Storage + Real-World Dataset Controls */}
         <div className="bg-white rounded-xl border border-[#DDE4EC] p-5 space-y-4 shadow-sm">
           <div className="flex items-center gap-2">
             <Database className="w-5 h-5 text-[#167C80]" />
-            <h2 className="text-sm font-semibold text-[#263746]">Database &amp; Spatial Layer</h2>
+            <h2 className="text-sm font-semibold text-[#263746]">Database, GIS &amp; Dataset Mode</h2>
           </div>
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
@@ -137,13 +197,28 @@ export const SettingsPage: React.FC = () => {
               </span>
             </div>
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
-              <span className="text-[#5A6B7C]">Spatial Distance Engine:</span>
-              <span className="font-mono text-[#167C80]">Haversine Great-Circle</span>
+              <span className="text-[#5A6B7C]">Active Incidents (Real vs Demo):</span>
+              <span className="font-mono font-semibold text-[#263746]">
+                {settingsStatus?.real_incidents ?? 0} real / {settingsStatus?.synthetic_demo_incidents ?? 0} demo
+              </span>
             </div>
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
               <span className="text-[#5A6B7C]">Reverse Geocoder:</span>
               <span className="text-[#263746]">OpenStreetMap Nominatim</span>
             </div>
+            {['admin', 'operator'].includes(role) && (settingsStatus?.synthetic_demo_incidents ?? 0) > 0 && (
+              <div className="pt-1 space-y-1.5">
+                <button
+                  type="button"
+                  onClick={handlePurgeDemo}
+                  disabled={purgingDemo}
+                  className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#DC4C4C] border border-red-200 text-xs font-semibold transition"
+                >
+                  {purgingDemo ? 'Removing Demo Data...' : 'Purge Synthetic Demo Incidents'}
+                </button>
+                {purgeMsg && <p className="text-[11px] text-[#39866A] font-medium">{purgeMsg}</p>}
+              </div>
+            )}
           </div>
         </div>
 

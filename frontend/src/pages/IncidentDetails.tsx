@@ -615,6 +615,39 @@ export const IncidentDetails: React.FC = () => {
                   <span className="text-[#5A6B7C]">Model Score:</span>
                   <span className="font-mono text-[#263746] font-semibold">{Math.round(primaryAssessment.confidence_score * 100)}%</span>
                 </div>
+                {visionMetrics.segregation_label && (
+                  <div className="flex justify-between items-center pt-1">
+                    <span className="text-[#5A6B7C]">AI Segregation:</span>
+                    <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                      visionMetrics.is_road_infrastructure === false
+                        ? 'bg-red-50 text-[#DC4C4C] border-red-200'
+                        : 'bg-emerald-50 text-[#39866A] border-emerald-200'
+                    }`}>
+                      {visionMetrics.is_road_infrastructure === false ? 'Non-Road Flagged' : 'Road Infrastructure'}
+                    </span>
+                  </div>
+                )}
+                {visionMetrics.sub_type && (
+                  <div className="flex justify-between">
+                    <span className="text-[#5A6B7C]">Sub-Classification:</span>
+                    <span className="text-[#263746] capitalize font-medium">{String(visionMetrics.sub_type).replace(/_/g, ' ')}</span>
+                  </div>
+                )}
+                {visionMetrics.pavement_type && visionMetrics.pavement_type !== 'unknown' && (
+                  <div className="flex justify-between">
+                    <span className="text-[#5A6B7C]">Surface Material:</span>
+                    <span className="text-[#263746] capitalize">{String(visionMetrics.pavement_type).replace(/_/g, ' ')}</span>
+                  </div>
+                )}
+                {Array.isArray(visionMetrics.hazard_flags) && visionMetrics.hazard_flags.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {visionMetrics.hazard_flags.map((flag: string, idx: number) => (
+                      <span key={idx} className="px-2 py-0.5 rounded bg-amber-50 text-[#9A6700] border border-amber-200 text-[10px] font-medium capitalize">
+                        {flag.replace(/_/g, ' ')}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {visionMetrics.sharpness_variance !== undefined && (
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#DDE4EC] text-[11px]">
                     <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC]">

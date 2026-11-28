@@ -338,7 +338,67 @@ async def analyze_defect_image(
         cv_result["model_name"] = ext_result.get("model_name", "External-RoadDamage-Detector")
         cv_result["model_version"] = ext_result.get("model_version", "1.0.0")
 
-    # Optional Stage 3: Gemini multimodal semantic interpretation
+    # Stage 3: OpenAI Vision API (primary multimodal segregation + classification when configured)
+    if settings.OPENAI_API_KEY and settings.OPENAI_API_KEY.strip():
+        from app.services.openai_vision import analyze_road_image_with_openai
+
+        oa_parsed = await analyze_road_image_with_openai(
+            image_bytes=image_bytes,
+            description=description or "",
+            cv_metrics=cv_result["vision_metrics"],
+        )
+        if oa_parsed:
+            is_road = bool(oa_parsed.get("is_road_infrastructure", True))
+            seg_label = oa_parsed.get("segregation_label", "road_infrastructure" if is_road else "non_road_scene")
+            valid_categories = {"pothole", "road_crack", "surface_damage", "manhole_depression", "drainage_defect", "other"}
+            oa_cat = oa_parsed.get("category", cv_result["category"])
+            if oa_cat not in valid_categories:
+                oa_cat = "other" if not is_road else cv_result["category"]
+
+            cv_result["category"] = oa_cat if is_road else "other"
+            cv_result["visible_severity"] = oa_parsed.get("visible_severity", cv_result["visible_severity"])
+            cv_result["image_quality"] = oa_parsed.get("image_quality", cv_result["image_quality"])
+            cv_result["visual_evidence"] = oa_parsed.get("visual_evidence", cv_result["visual_evidence"])
+
+            oa_regions = oa_parsed.get("detected_regions")
+            if isinstance(oa_regions, list) and oa_regions:
+                sanitized_regions = []
+                for reg in oa_regions[:5]:
+                    bbox = reg.get("bbox")
+                    if isinstance(bbox, list) and len(bbox) == 4:
+                        sanitized_regions.append({
+                            "label": str(reg.get("label", "defect_candidate"))[:40],
+                            "confidence": round(float(reg.get("confidence", 0.8)), 2),
+                            "bbox": [round(max(0.0, min(1.0, float(v))), 3) for v in bbox],
+                        })
+                if sanitized_regions:
+                    cv_result["detected_regions"] = sanitized_regions
+
+            cv_result["vision_metrics"].update({
+                "is_road_infrastructure": is_road,
+                "segregation_label": seg_label,
+                "sub_type": oa_parsed.get("sub_type", oa_cat),
+                "pavement_type": oa_parsed.get("pavement_type", "unknown"),
+                "hazard_flags": oa_parsed.get("hazard_flags") or [],
+            })
+
+            merged_uncertainties = list(dict.fromkeys(
+                (oa_parsed.get("uncertainties") or []) + cv_result["uncertainties"]
+            ))
+            if not is_road:
+                merged_uncertainties.insert(0, f"Segregation alert: image classified as '{seg_label}' rather than road infrastructure.")
+            cv_result["uncertainties"] = merged_uncertainties[:6]
+            cv_result["confidence_score"] = round(
+                max(0.15, min(0.98, float(oa_parsed.get("confidence_score", cv_result["confidence_score"])))), 2
+            )
+            cv_result["needs_human_review"] = True
+            cv_result["is_fallback"] = False
+            cv_result["analysis_source"] = "openai_vision + cv_metrics"
+            cv_result["model_name"] = f"{settings.OPENAI_MODEL} + CV-1.0"
+            cv_result["model_version"] = "openai-vision-v1"
+            return cv_result
+
+    # Optional Stage 4: Gemini multimodal semantic interpretation fallback
     if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY.strip():
         try:
             from google import genai

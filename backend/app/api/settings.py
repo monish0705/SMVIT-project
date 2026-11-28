@@ -30,12 +30,28 @@ class CreateUserPayload(BaseModel):
 @router.get("/status")
 def get_system_settings_status(db: Session = Depends(get_db)):
     """System diagnostic and configuration status."""
+    from app.core.bootstrap import SYNTHETIC_AUTHOR
+    from app.models.observation import Observation
+
     user_count = db.query(User).count()
+    total_incidents = db.query(Incident).count()
+    synthetic_incident_ids = {
+        row[0]
+        for row in db.query(Observation.incident_id).filter(Observation.submitted_by == SYNTHETIC_AUTHOR).all()
+        if row[0]
+    }
+    synthetic_count = len(synthetic_incident_ids)
+    real_count = max(0, total_incidents - synthetic_count)
     return {
         "project_name": settings.PROJECT_NAME,
         "version": settings.VERSION,
+        "openai_api_configured": bool(settings.OPENAI_API_KEY and settings.OPENAI_API_KEY.strip()),
+        "openai_model": settings.OPENAI_MODEL,
         "gemini_api_configured": bool(settings.GEMINI_API_KEY and settings.GEMINI_API_KEY.strip()),
         "gemini_model": settings.GEMINI_MODEL,
+        "seed_demo_data": settings.SEED_DEMO_DATA,
+        "synthetic_demo_incidents": synthetic_count,
+        "real_incidents": real_count,
         "database_backend": "SQLite (Development Fallback)" if settings.DATABASE_URL.startswith("sqlite") else "PostgreSQL / PostGIS",
         "nominatim_geocoder": settings.NOMINATIM_BASE_URL,
         "risk_weights": {
@@ -53,6 +69,51 @@ def get_system_settings_status(db: Session = Depends(get_db)):
             "thumbnails": settings.THUMBNAILS_PATH
         }
     }
+
+
+@router.post("/test-openai")
+async def verify_openai_key_endpoint(
+    current_user: User = Depends(require_roles(["admin", "operator"]))
+):
+    """Verify configured OPENAI_API_KEY connectivity against OpenAI API."""
+    from app.services.openai_vision import test_openai_connection
+
+    return await test_openai_connection()
+
+
+@router.delete("/demo-data")
+def purge_synthetic_demo_data(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["admin", "operator"]))
+):
+    """Remove synthetic seeded [DEMO] incidents while preserving all real user-submitted reports."""
+    from app.core.bootstrap import SYNTHETIC_AUTHOR
+    from app.models.observation import Observation
+
+    demo_inc_ids = list({
+        row[0]
+        for row in db.query(Observation.incident_id).filter(Observation.submitted_by == SYNTHETIC_AUTHOR).all()
+        if row[0]
+    })
+    removed = 0
+    for inc_id in demo_inc_ids:
+        inc = db.query(Incident).filter(Incident.id == inc_id).first()
+        if inc:
+            db.delete(inc)
+            removed += 1
+
+    db.add(
+        AuditEvent(
+            actor=current_user.full_name,
+            actor_role=current_user.role,
+            action="DEMO_DATA_PURGED",
+            previous_state=None,
+            new_state="real_data_only",
+            reason=f"Purged {removed} synthetic demo incident(s); preserved all real-world submissions.",
+        )
+    )
+    db.commit()
+    return {"status": "success", "removed_demo_incidents": removed}
 
 @router.get("/users")
 def list_system_users(db: Session = Depends(get_db)):
