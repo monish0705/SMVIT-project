@@ -325,8 +325,8 @@ async def analyze_defect_image(
     """
     Multi-stage road defect analysis:
     1. Deterministic CV pixel & sharpness analysis (image quality, crack edge density, luminance).
-    2. Ultra-fast Kaggle-trained MobileNetV3-Small ONNX inference (~10-30ms CPU) for pothole detection,
-       CNN spatial region localization, and road-infrastructure embedding segregation.
+    2. Ultra-fast Kaggle-trained MobileNetV3-Large 4-class ONNX inference (~2-30ms CPU) for pothole,
+       road damage/crack, normal pavement classification, CNN localization, and dual-centroid segregation.
     3. Optional external pretrained detector webhook (ROAD_DAMAGE_DETECTOR_URL).
     4. Optional cloud multimodal LLM (OPENAI_API_KEY or GEMINI_API_KEY) if explicitly enabled.
     """

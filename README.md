@@ -103,9 +103,23 @@ Trained offline via [`backend/train_pothole_model.py`](./backend/train_pothole_m
 | Metric | Measured Result | Details |
 | :--- | :---: | :--- |
 | **4-Class Validation Accuracy** | **95.19%** | Zero-leakage group-stratified split (`2,574` train / `540` unseen val scenes) |
-| **Weighted F1 / Macro F1** | **0.9521 / 0.8901** | OvR Macro ROC-AUC: **0.9904** (`98.6%` normal, `94.9%` pothole, `98.8%` non-road recall) |
+| **Weighted F1 / Macro F1** | **0.9521 / 0.8901** | OvR Macro ROC-AUC: **0.9904** (`960-dim` MobileNetV3-Large backbone) |
 | **CPU Inference Latency** | **2.17 ms** (avg) | ~3–6 ms full-frame classification; ~26–30 ms with batched 3&times;2 CNN crop boxes |
 | **Dual-Centroid Segregation** | **99.41% Non-Road Rejected** | Combines explicit `non_road` softmax + `road_centroid` vs `non_road_centroid` margin (`99.19%` roads kept) |
+
+<details>
+<summary><strong>View 4-Class Validation Breakdown &amp; Live System State</strong></summary>
+
+| Class Label | Precision | Recall | F1 Score | Val Support | Production Mapping |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`normal_road`** | 94.52% | 98.57% | 0.9650 | 70 | Intact pavement (`other` with zero spurious CV boxes) |
+| **`pothole`** | 97.37% | 94.87% | 0.9610 | 273 | `pothole` + batched 3&times;2 CNN spatial crop regions |
+| **`road_damage`** | 64.29% | 66.67% | 0.6545 | 27 | `road_crack` / `surface_damage` + crack density check |
+| **`non_road`** | 97.11% | 98.82% | 0.9796 | 170 | Segregated (`is_road_infrastructure=false`, zero CV boxes) |
+
+- **Live Production Snapshot (`smvit-project.vercel.app`):** `SEED_DEMO_DATA=false` (Real-World Data Mode), `5` live citizen/field incidents (`0` synthetic demo rows), `6` provisioned team/citizen accounts, and live 4-class probability + centroid similarity telemetry visible in both **Admin Settings** (`/settings`) and **Incident Dossiers** (`/incidents/:id`).
+
+</details>
 
 ### 2. Core Intelligence Engines
 - **GeoProof Evidence Pipeline:** Separates `photo_exif` (EXIF DMS GPS & capture timestamp) from `device_gps_at_capture`, `device_gps_at_submission`, and `manual_map_pin`; computes SHA-256 + 64-bit dHash and burns a tamper-evident watermark banner.

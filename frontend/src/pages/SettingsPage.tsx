@@ -131,9 +131,16 @@ export const SettingsPage: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Card 1: Vision & Model Runtime */}
         <div className="bg-white rounded-xl border border-[#DDE4EC] p-5 space-y-4 shadow-sm">
-          <div className="flex items-center gap-2">
-            <Cpu className="w-5 h-5 text-[#3979B7]" />
-            <h2 className="text-sm font-semibold text-[#263746]">Road Damage Analysis Runtime</h2>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Cpu className="w-5 h-5 text-[#3979B7]" />
+              <h2 className="text-sm font-semibold text-[#263746]">Road Damage Analysis Runtime</h2>
+            </div>
+            {settingsStatus?.onnx_model_benchmark?.available && (
+              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-[#167C80] border border-teal-200">
+                v{settingsStatus.onnx_model_benchmark.model_version || '3.0.0'} &middot; {settingsStatus.onnx_model_benchmark.backbone || 'MobileNetV3-Large'}
+              </span>
+            )}
           </div>
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
@@ -141,46 +148,85 @@ export const SettingsPage: React.FC = () => {
               {settingsStatus?.onnx_model_benchmark?.available ? (
                 <span className="text-[#39866A] font-semibold flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {settingsStatus.onnx_model_benchmark.model_name} ({settingsStatus.onnx_model_benchmark.cpu_inference_ms_avg}ms)
+                  {settingsStatus.onnx_model_benchmark.model_name} ({settingsStatus.onnx_model_benchmark.onnx_size_mb} MB)
                 </span>
               ) : (
                 <span className="text-[#D99A32] font-medium">CV Pixel Fallback</span>
               )}
             </div>
             {settingsStatus?.onnx_model_benchmark?.validation_metrics && (
-              <div className="grid grid-cols-4 gap-2 text-[11px]">
-                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
-                  <span className="text-[#5A6B7C] block">Val Acc</span>
-                  <strong className="font-mono text-[#263746]">
-                    {(settingsStatus.onnx_model_benchmark.validation_metrics.accuracy * 100).toFixed(1)}%
-                  </strong>
+              <>
+                <div className="grid grid-cols-4 gap-2 text-[11px]">
+                  <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
+                    <span className="text-[#5A6B7C] block">Val Acc</span>
+                    <strong className="font-mono text-[#263746]">
+                      {(settingsStatus.onnx_model_benchmark.validation_metrics.accuracy * 100).toFixed(1)}%
+                    </strong>
+                  </div>
+                  <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
+                    <span className="text-[#5A6B7C] block">Weighted F1</span>
+                    <strong className="font-mono text-[#263746]">
+                      {settingsStatus.onnx_model_benchmark.validation_metrics.weighted_f1_score ??
+                        settingsStatus.onnx_model_benchmark.validation_metrics.f1_score}
+                    </strong>
+                  </div>
+                  <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
+                    <span className="text-[#5A6B7C] block">ROC-AUC</span>
+                    <strong className="font-mono text-[#263746]">
+                      {settingsStatus.onnx_model_benchmark.validation_metrics.roc_auc}
+                    </strong>
+                  </div>
+                  <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
+                    <span className="text-[#5A6B7C] block">CPU Speed</span>
+                    <strong className="font-mono text-[#167C80]">
+                      {settingsStatus.onnx_model_benchmark.cpu_inference_ms_avg} ms
+                    </strong>
+                  </div>
                 </div>
-                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
-                  <span className="text-[#5A6B7C] block">F1 Score</span>
-                  <strong className="font-mono text-[#263746]">
-                    {settingsStatus.onnx_model_benchmark.validation_metrics.f1_score}
-                  </strong>
-                </div>
-                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
-                  <span className="text-[#5A6B7C] block">ROC-AUC</span>
-                  <strong className="font-mono text-[#263746]">
-                    {settingsStatus.onnx_model_benchmark.validation_metrics.roc_auc}
-                  </strong>
-                </div>
-                <div className="bg-[#F6F8FA] p-2 rounded border border-[#DDE4EC] text-center">
-                  <span className="text-[#5A6B7C] block">CPU Speed</span>
-                  <strong className="font-mono text-[#167C80]">
-                    {settingsStatus.onnx_model_benchmark.cpu_inference_ms_avg} ms
-                  </strong>
-                </div>
-              </div>
+
+                {settingsStatus.onnx_model_benchmark.validation_metrics.per_class && (
+                  <div className="p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC] space-y-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-[#263746]">4-Class Zero-Leakage Validation Performance</span>
+                      <span className="font-mono text-[#5A6B7C]">
+                        {settingsStatus.onnx_model_benchmark.train_samples} train / {settingsStatus.onnx_model_benchmark.val_samples} val
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      {Object.entries(settingsStatus.onnx_model_benchmark.validation_metrics.per_class).map(
+                        ([clsName, m]: [string, any]) => (
+                          <div key={clsName} className="bg-white px-2.5 py-1.5 rounded border border-[#DDE4EC] flex items-center justify-between">
+                            <span className="capitalize font-medium text-[#263746]">{clsName.replace(/_/g, ' ')}</span>
+                            <span className="font-mono text-[10px] text-[#167C80] font-semibold">
+                              R:{Math.round((m.recall || 0) * 100)}% &middot; F1:{m.f1_score}
+                            </span>
+                          </div>
+                        )
+                      )}
+                    </div>
+                    {settingsStatus.onnx_model_benchmark.dataset_counts && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] text-[#5A6B7C]">
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#DDE4EC]">
+                          Unique Scenes: <strong className="text-[#263746]">{settingsStatus.onnx_model_benchmark.dataset_counts.unique_groups_total}</strong>
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#DDE4EC]">
+                          Artifacts Filtered: <strong className="text-[#263746]">{settingsStatus.onnx_model_benchmark.dataset_counts.cutouts_or_corrupt_rejected}</strong>
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#DDE4EC]">
+                          Road p02 Sim: <strong className="text-[#263746]">{settingsStatus.onnx_model_benchmark.ood_road_sim_p02}</strong>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
               <span className="text-[#5A6B7C]">Optional Cloud LLM (OpenAI / Gemini):</span>
               {settingsStatus?.openai_api_configured ? (
                 <span className="text-[#39866A] font-semibold">OpenAI ({settingsStatus?.openai_model})</span>
               ) : (
-                <span className="text-[#5A6B7C] font-medium">Not needed (local ONNX active)</span>
+                <span className="text-[#5A6B7C] font-medium">Disabled (Local ONNX v{settingsStatus?.onnx_model_benchmark?.model_version || '3.0.0'} primary)</span>
               )}
             </div>
             {['admin', 'operator'].includes(role) && (
@@ -201,16 +247,25 @@ export const SettingsPage: React.FC = () => {
               </div>
             )}
             <p className="text-[11px] text-[#5A6B7C] leading-relaxed">
-              Every uploaded photograph runs local Pillow sharpness/segmentation plus OpenAI Vision (when configured) to segregate non-road uploads, classify defects, and audit before/after repairs.
+              Every uploaded photograph runs local Pillow edge/sharpness metrics plus the 4-class Kaggle-trained MobileNetV3-Large ONNX engine (dual-centroid non-road segregation, pothole &amp; crack/damage localization, and optional cloud Vision enrichment).
             </p>
           </div>
         </div>
 
         {/* Card 2: Database & GIS Storage + Real-World Dataset Controls */}
         <div className="bg-white rounded-xl border border-[#DDE4EC] p-5 space-y-4 shadow-sm">
-          <div className="flex items-center gap-2">
-            <Database className="w-5 h-5 text-[#167C80]" />
-            <h2 className="text-sm font-semibold text-[#263746]">Database, GIS &amp; Dataset Mode</h2>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Database className="w-5 h-5 text-[#167C80]" />
+              <h2 className="text-sm font-semibold text-[#263746]">Database, GIS &amp; Dataset Mode</h2>
+            </div>
+            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+              settingsStatus?.seed_demo_data
+                ? 'bg-amber-50 text-[#9A6700] border-amber-200'
+                : 'bg-emerald-50 text-[#39866A] border-emerald-200'
+            }`}>
+              {settingsStatus?.seed_demo_data ? 'Demo Seed Enabled' : 'Real-World Data Mode'}
+            </span>
           </div>
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
@@ -223,6 +278,12 @@ export const SettingsPage: React.FC = () => {
               <span className="text-[#5A6B7C]">Active Incidents (Real vs Demo):</span>
               <span className="font-mono font-semibold text-[#263746]">
                 {settingsStatus?.real_incidents ?? 0} real / {settingsStatus?.synthetic_demo_incidents ?? 0} demo
+              </span>
+            </div>
+            <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">
+              <span className="text-[#5A6B7C]">Registered Platform Accounts:</span>
+              <span className="font-mono font-semibold text-[#167C80]">
+                {settingsStatus?.registered_users ?? demoUsers.length} users
               </span>
             </div>
             <div className="flex justify-between items-center p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC]">

@@ -594,6 +594,7 @@ export const IncidentDetails: React.FC = () => {
               </div>
               <span className="text-[10px] text-[#3979B7] bg-blue-50 px-2 py-0.5 rounded border border-blue-200 font-mono">
                 {primaryAssessment?.model_name || 'Vision-CV'}
+                {primaryAssessment?.model_version ? ` v${primaryAssessment.model_version}` : ''}
               </span>
             </div>
 
@@ -646,6 +647,41 @@ export const IncidentDetails: React.FC = () => {
                         {flag.replace(/_/g, ' ')}
                       </span>
                     ))}
+                  </div>
+                )}
+                {visionMetrics.pothole_probability !== undefined && (
+                  <div className="p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC] space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[#5A6B7C]">
+                      <span>4-Class ONNX Probabilities</span>
+                      {visionMetrics.inference_ms !== undefined && (
+                        <span className="font-mono text-[#167C80]">{visionMetrics.inference_ms} ms CPU</span>
+                      )}
+                    </div>
+                    {[
+                      { label: 'Pothole', val: visionMetrics.pothole_probability, color: '#DC4C4C' },
+                      { label: 'Road Damage', val: visionMetrics.road_damage_probability ?? 0, color: '#D99A32' },
+                      { label: 'Normal Road', val: visionMetrics.normal_road_probability ?? 0, color: '#39866A' },
+                      { label: 'Non-Road', val: visionMetrics.non_road_probability ?? 0, color: '#64748B' }
+                    ].map((row) => {
+                      const pct = Math.round((Number(row.val) || 0) * 100);
+                      return (
+                        <div key={row.label} className="space-y-0.5 text-[11px]">
+                          <div className="flex justify-between">
+                            <span className="text-[#263746]">{row.label}</span>
+                            <span className="font-mono font-semibold text-[#263746]">{pct}%</span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                            <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: row.color }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {visionMetrics.road_embedding_similarity !== undefined && (
+                      <div className="flex justify-between pt-1 border-t border-[#DDE4EC] text-[10px] font-mono text-[#5A6B7C]">
+                        <span>Road Sim: {visionMetrics.road_embedding_similarity}</span>
+                        <span>Non-Road Sim: {visionMetrics.non_road_embedding_similarity ?? 0}</span>
+                      </div>
+                    )}
                   </div>
                 )}
                 {visionMetrics.sharpness_variance !== undefined && (

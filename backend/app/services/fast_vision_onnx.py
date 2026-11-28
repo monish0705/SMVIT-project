@@ -62,9 +62,17 @@ def get_model_benchmark_info() -> Dict[str, Any]:
             "classes": data.get("classes", ["normal_road", "pothole", "road_damage", "non_road"]),
             "dataset": data.get("dataset"),
             "dataset_counts": data.get("dataset_counts"),
+            "train_samples": data.get("train_samples"),
+            "val_samples": data.get("val_samples"),
+            "train_class_distribution": data.get("train_class_distribution"),
+            "val_class_distribution": data.get("val_class_distribution"),
+            "training_seconds_cpu": data.get("training_seconds_cpu"),
             "onnx_size_mb": data.get("onnx_size_mb"),
             "cpu_inference_ms_avg": data.get("cpu_inference_ms_avg"),
             "validation_metrics": data.get("validation_metrics"),
+            "ood_road_sim_p02": data.get("ood_road_sim_p02"),
+            "ood_road_sim_min": data.get("ood_road_sim_min"),
+            "non_road_sim_to_road_p95": data.get("non_road_sim_to_road_p95"),
         }
     except Exception:
         return {"available": ONNX_PATH.exists()}
