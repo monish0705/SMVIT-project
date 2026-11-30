@@ -10,7 +10,9 @@ def calculate_incident_risk(
     visible_severity: str,
     address_or_location_name: Optional[str] = None,
     created_at: Optional[datetime] = None,
-    user_description: Optional[str] = None
+    user_description: Optional[str] = None,
+    defect_region_count: int = 0,
+    defect_area_pct: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Calculate deterministic risk priority using the 5-factor project formula:
     Risk = 0.35*Severity + 0.25*Exposure + 0.20*Criticality + 0.10*Hazard + 0.10*TimeUnresolved
@@ -55,6 +57,11 @@ def calculate_incident_risk(
     elif any(k in desc for k in ["shallow", "side of road", "footpath", "curb"]):
         hazard_score = 25.0
 
+    # Multi-region / wide carriageway collapse boost (when visual AI confirms extensive severe failure)
+    is_wide_severe = severity_score >= 90.0 and (defect_region_count >= 3 or (defect_area_pct or 0.0) >= 15.0)
+    if is_wide_severe:
+        hazard_score = max(hazard_score, 85.0)
+
     # 5. Time Unresolved (0-100)
     # Days elapsed since observation
     time_score = 15.0
@@ -80,6 +87,10 @@ def calculate_incident_risk(
 
     total_risk = round(c_sev + c_exp + c_crit + c_haz + c_time, 1)
 
+    # Wide multi-region severe defect floor -> always surfaces as High Priority (>= 76.0)
+    if is_wide_severe and total_risk < 76.0:
+        total_risk = 76.0
+
     # Emergency escalation check
     emergency_escalation = False
     if severity_score >= 85.0 and (exposure_score >= 75.0 or criticality_score >= 80.0):
@@ -90,6 +101,8 @@ def calculate_incident_risk(
     explanation_parts = []
     if emergency_escalation:
         explanation_parts.append("EMERGENCY ESCALATION: High physical severity situated on a high-exposure arterial route or critical zone.")
+    if is_wide_severe:
+        explanation_parts.append("Wide multi-region carriageway failure detected across multiple frame zones.")
     if severity_score >= 80.0:
         explanation_parts.append(f"Significant physical hazard ({int(severity_score)}/100).")
     if exposure_score >= 70.0:

@@ -202,15 +202,16 @@ async def submit_report(
     from app.services.duplicate_detector import haversine_distance_m
     from datetime import timedelta
 
+    vision_metrics = ai_result.get("vision_metrics") or {}
     risk_info = calculate_incident_risk(
         category=defect_category,
         visible_severity=visible_severity,
         address_or_location_name=readable_address,
         created_at=time_claim,
-        user_description=description
+        user_description=description,
+        defect_region_count=len(ai_result.get("detected_regions") or []),
+        defect_area_pct=vision_metrics.get("defect_area_pct"),
     )
-
-    vision_metrics = ai_result.get("vision_metrics") or {}
     repair_estimate = estimate_repair_scope_and_cost(
         category=defect_category,
         visible_severity=visible_severity,
