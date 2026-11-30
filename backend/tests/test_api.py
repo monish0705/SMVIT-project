@@ -69,6 +69,9 @@ def test_real_intake_cost_estimate_and_repeat_failure(client):
     st = client.get("/api/incidents/stats")
     assert st.status_code == 200 and st.json()["total_incidents"] >= 1
 
+    mp = client.get("/api/incidents/map")
+    assert mp.status_code == 200 and len(mp.json()) >= 1
+
     an = client.get("/api/incidents/analytics")
     assert an.status_code == 200
     an_json = an.json()

@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload, defer
 from sqlalchemy import func
 from app.api.deps import get_db, get_current_user, get_current_user_optional, require_roles
 from app.models.user import User
@@ -244,7 +244,11 @@ def get_map_incidents(
     """Retrieve spatial records with provenance for interactive Leaflet operations map."""
     query = (
         db.query(Incident)
-        .options(selectinload(Incident.evidence_assets))
+        .options(
+            selectinload(Incident.evidence_assets)
+            .defer(EvidenceAsset.inline_thumbnail_b64)
+            .defer(EvidenceAsset.inline_annotated_b64)
+        )
         .filter(Incident.latitude.isnot(None), Incident.longitude.isnot(None))
     )
     if category:
@@ -309,9 +313,13 @@ def list_incidents(
     if submitted_by:
         query = query.filter(Incident.observations.any(Observation.submitted_by.ilike(f"%{submitted_by}%")))
 
-    # Default sort by risk_score desc, updated_at desc with eager loading (no N+1 queries)
-    from sqlalchemy.orm import selectinload
-    query = query.options(selectinload(Incident.evidence_assets), selectinload(Incident.observations))
+    # Default sort by risk_score desc, updated_at desc with eager loading (deferring inline b64 blobs)
+    query = query.options(
+        selectinload(Incident.evidence_assets)
+        .defer(EvidenceAsset.inline_thumbnail_b64)
+        .defer(EvidenceAsset.inline_annotated_b64),
+        selectinload(Incident.observations),
+    )
     query = query.order_by(Incident.risk_score.desc(), Incident.updated_at.desc())
     items = query.offset(offset).limit(limit).all()
 
