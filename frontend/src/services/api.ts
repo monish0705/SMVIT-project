@@ -161,8 +161,9 @@ export const api = {
       body: formData,
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Upload failed' }));
-      throw new Error(err.detail || 'Upload failed');
+      const fallback = `Upload failed (HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''})`;
+      const err = await res.json().catch(() => ({ detail: fallback }));
+      throw new Error(err.detail || fallback);
     }
     return res.json();
   },

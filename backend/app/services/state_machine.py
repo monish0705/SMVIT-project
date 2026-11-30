@@ -9,10 +9,10 @@ logger = logging.getLogger(__name__)
 
 # Valid state transitions graph
 VALID_TRANSITIONS = {
-    "candidate": ["needs_location", "needs_review", "corroborated", "field_verified", "assigned", "rejected"],
+    "candidate": ["needs_location", "needs_review", "corroborated", "field_verified", "assigned", "resolution_pending_review", "rejected"],
     "needs_location": ["candidate", "needs_review", "corroborated", "rejected"],
-    "needs_review": ["candidate", "corroborated", "field_verified", "assigned", "rejected"],
-    "corroborated": ["field_verified", "assigned", "needs_review", "rejected"],
+    "needs_review": ["candidate", "corroborated", "field_verified", "assigned", "resolution_pending_review", "rejected"],
+    "corroborated": ["field_verified", "assigned", "needs_review", "resolution_pending_review", "rejected"],
     "field_verified": ["assigned", "in_progress", "repair_claimed", "resolution_pending_review", "rejected"],
     "assigned": ["in_progress", "repair_claimed", "resolution_pending_review", "field_verified", "rejected"],
     "in_progress": ["repair_claimed", "resolution_pending_review", "assigned", "closed"],

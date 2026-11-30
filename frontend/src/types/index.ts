@@ -292,6 +292,9 @@ export interface GeoProofPreview {
   evidence_quality: 'high' | 'medium' | 'low';
   warning: string | null;
   sha256_hash: string;
+  is_road_infrastructure?: boolean;
+  non_road_probability?: number | null;
+  road_check_message?: string | null;
 }
 
 export interface CopilotMessage {

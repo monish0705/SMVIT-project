@@ -6,6 +6,11 @@ from PIL import Image, ImageDraw
 
 
 def _make_sample_pothole_jpeg() -> bytes:
+    from pathlib import Path
+
+    fixture = Path(__file__).resolve().parent / "fixtures" / "sample_pothole.jpg"
+    if fixture.exists():
+        return fixture.read_bytes()
     img = Image.new("RGB", (640, 480), (92, 96, 104))
     draw = ImageDraw.Draw(img)
     draw.ellipse([210, 150, 430, 330], fill=(14, 17, 22))
@@ -114,6 +119,22 @@ def test_real_intake_cost_estimate_and_repeat_failure(client):
     det2 = client.get(f"/api/incidents/{rep2.json()['incident_id']}").json()
     assert det2["is_repeat_failure"] is True
     assert det2["previous_incident_id"] == inc_id
+
+
+    # 5. Non-road upload must be rejected before creating an incident (HTTP 422)
+    non_road = Image.new("RGB", (600, 400), (245, 210, 220))
+    d = ImageDraw.Draw(non_road)
+    d.rectangle([50, 50, 550, 350], fill=(255, 255, 255))
+    d.rectangle([80, 80, 250, 180], fill=(20, 140, 220))
+    nr_buf = io.BytesIO()
+    non_road.save(nr_buf, format="JPEG")
+    rej = client.post(
+        "/api/reports",
+        files={"image": ("indoor.jpg", nr_buf.getvalue(), "image/jpeg")},
+        data={"capture_mode": "gallery"},
+    )
+    assert rej.status_code == 422, rej.text
+    assert "non-road" in rej.json()["detail"].lower()
 
 
 def test_reverse_geocode_api(client):

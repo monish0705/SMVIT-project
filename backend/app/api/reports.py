@@ -56,6 +56,24 @@ async def analyze_uploaded_photo_metadata(
     elif not exif.latitude:
         warning = "EXIF data present, but GPS coordinates were not embedded by the camera."
 
+    is_road_infra = True
+    non_road_prob = None
+    road_check_msg = None
+    try:
+        from app.services.fast_vision_onnx import predict_road_defect_onnx
+        onnx_res = predict_road_defect_onnx(file_bytes)
+        if onnx_res is not None:
+            is_road_infra = bool(onnx_res.get("is_road_infrastructure", True))
+            non_road_prob = onnx_res.get("non_road_probability")
+            if not is_road_infra:
+                pct = round(float(non_road_prob or 0.0) * 100)
+                road_check_msg = (
+                    f"Non-road photograph detected ({pct}% non-road). "
+                    "Please upload a clear outdoor road, pothole, crack, or pavement photograph."
+                )
+    except Exception:
+        pass
+
     return GeoProofAnalysisResponse(
         has_exif=exif.has_exif,
         exif_gps_found=bool(exif.latitude and exif.longitude),
@@ -67,7 +85,10 @@ async def analyze_uploaded_photo_metadata(
         photo_capture_claimed_at=exif.claimed_capture_time,
         evidence_quality=evidence_quality,
         warning=warning,
-        sha256_hash=sha256
+        sha256_hash=sha256,
+        is_road_infrastructure=is_road_infra,
+        non_road_probability=non_road_prob,
+        road_check_message=road_check_msg,
     )
 
 @router.post("", response_model=ReportSubmissionResponse)
@@ -152,12 +173,23 @@ async def submit_report(
         verification_status="Unverified"
     )
 
-    # 6. AI Image Analysis
+    # 6. AI Image Analysis & Hard Non-Road Gate
     ai_result = await analyze_defect_image(
         image_bytes=file_bytes,
         description=description,
         image_dims=(intake_asset["width"], intake_asset["height"])
     )
+    vision_metrics = ai_result.get("vision_metrics") or {}
+    if vision_metrics.get("is_road_infrastructure") is False:
+        nr_pct = round(float(vision_metrics.get("non_road_probability") or 0.0) * 100)
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Non-road photograph rejected ({nr_pct}% non-road). "
+                "Please upload a clear outdoor road, pothole, crack, or pavement photograph."
+            ),
+        )
+
     defect_category = ai_result.get("category", "pothole")
     visible_severity = ai_result.get("visible_severity", "medium")
 

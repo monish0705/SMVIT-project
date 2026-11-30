@@ -19,9 +19,23 @@ import { PriorityBadge } from '../components/PriorityBadge';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 
 export const OverviewDashboard: React.FC = () => {
-  const [stats, setStats] = useState<IncidentStats | null>(null);
-  const [topIncidents, setTopIncidents] = useState<IncidentSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<IncidentStats | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('civicpulse_overview_stats');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [topIncidents, setTopIncidents] = useState<IncidentSummary[]>(() => {
+    try {
+      const raw = sessionStorage.getItem('civicpulse_overview_top');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [loading, setLoading] = useState(() => !sessionStorage.getItem('civicpulse_overview_stats'));
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -32,6 +46,10 @@ export const OverviewDashboard: React.FC = () => {
       .then(([s, incs]) => {
         setStats(s);
         setTopIncidents(incs);
+        try {
+          sessionStorage.setItem('civicpulse_overview_stats', JSON.stringify(s));
+          sessionStorage.setItem('civicpulse_overview_top', JSON.stringify(incs));
+        } catch {}
       })
       .catch(err => console.error('Failed to load dashboard metrics:', err))
       .finally(() => setLoading(false));

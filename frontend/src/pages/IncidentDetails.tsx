@@ -26,6 +26,7 @@ import { EvidenceGraphViewer } from '../components/EvidenceGraphViewer';
 import { AuditTimeline } from '../components/AuditTimeline';
 import { ImageCompareModal } from '../components/ImageCompareModal';
 import { useAuth } from '../context/AuthContext';
+import { compressImageForUpload } from '../utils/imageCompression';
 
 export const IncidentDetails: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -126,8 +127,9 @@ export const IncidentDetails: React.FC = () => {
     if (!repairImage) return;
     setSubmittingAction(true);
     try {
+      const preparedRepair = await compressImageForUpload(repairImage);
       const formData = new FormData();
-      formData.append('image', repairImage);
+      formData.append('image', preparedRepair);
       formData.append('notes', repairNotes);
       formData.append('repair_team', incident.assigned_team || 'Contractor Repair Unit');
       await api.uploadResolutionEvidence(incident.id, formData);
@@ -268,7 +270,9 @@ export const IncidentDetails: React.FC = () => {
             </button>
           )}
 
-          {['resolution_pending_review', 'repair_claimed'].includes(incident.current_status) &&
+          {(['resolution_pending_review', 'repair_claimed'].includes(incident.current_status) ||
+            Boolean(incident.after_repair_image_url)) &&
+            !['closed', 'resolution_verified', 'rejected'].includes(incident.current_status) &&
             ['operator', 'admin'].includes(role) && (
               <button
                 onClick={() => setVerifyResolutionModalOpen(true)}

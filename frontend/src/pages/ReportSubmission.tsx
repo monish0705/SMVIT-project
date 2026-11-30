@@ -20,6 +20,7 @@ import { MapComponent } from '../components/MapComponent';
 import { ProvenanceTag } from '../components/ProvenanceTag';
 import { usePWA } from '../context/PWAContext';
 import { fileToDataUrl, recordSubmittedIncidentNumber, saveOfflineDraft } from '../services/offlineDrafts';
+import { compressImageForUpload } from '../utils/imageCompression';
 
 export const ReportSubmission: React.FC = () => {
   const navigate = useNavigate();
@@ -105,16 +106,11 @@ export const ReportSubmission: React.FC = () => {
       requestBrowserLocation('device_gps_at_capture');
     }
 
-    const prepared = await compressLargeImageIfNeeded(file);
+    const prepared = await compressImageForUpload(file);
     setSelectedFile(prepared);
 
     if (!navigator.onLine) {
       if (mode !== 'camera') setLocationSource('unknown');
-      return;
-    }
-
-    // For camera captures or oversized files, skip redundant upload precheck when GPS is already requested
-    if (mode === 'camera' && prepared !== file) {
       return;
     }
 
@@ -553,6 +549,18 @@ export const ReportSubmission: React.FC = () => {
                 />
               )}
             </div>
+            {geoProofData?.is_road_infrastructure === false && (
+              <div className="p-3.5 bg-red-50 border-t border-red-200 text-xs text-[#DC4C4C] flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold">Non-Road Photograph Detected</p>
+                  <p>
+                    {geoProofData.road_check_message ||
+                      'Please tap "Replace" and upload a clear outdoor road, pothole, crack, or pavement photograph.'}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* GeoProof Location Provenance Card */}
@@ -691,7 +699,7 @@ export const ReportSubmission: React.FC = () => {
           <div className="flex flex-col sm:flex-row gap-2.5">
             <button
               type="submit"
-              disabled={submitting || analyzingMetadata || savingDraft}
+              disabled={submitting || analyzingMetadata || savingDraft || geoProofData?.is_road_infrastructure === false}
               className="flex-1 py-3 px-4 rounded-xl bg-[#167C80] hover:bg-[#116265] disabled:opacity-60 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2"
             >
               {submitting ? (

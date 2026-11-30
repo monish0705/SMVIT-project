@@ -741,10 +741,18 @@ async def upload_repair_resolution_evidence(
     )
     db.add(asset)
 
-    # Compare initial intake defect image vs post-repair photograph (supports local disk & cloud object URLs)
+    # Compare initial intake defect image vs post-repair photograph (supports local disk, cloud URLs, & PostgreSQL inline b64)
+    import base64
     from app.services.storage_service import download_cloud_object
     initial_asset = next((a for a in inc.evidence_assets if not a.is_repair_evidence), None)
     before_bytes = download_cloud_object(initial_asset.original_path) if initial_asset else None
+    if before_bytes is None and initial_asset:
+        b64_fallback = initial_asset.inline_annotated_b64 or initial_asset.inline_thumbnail_b64
+        if b64_fallback:
+            try:
+                before_bytes = base64.b64decode(b64_fallback)
+            except Exception:
+                before_bytes = None
 
     from app.services.resolution_comparator import compare_before_after_repair_async
     comparison = await compare_before_after_repair_async(before_bytes, file_bytes)

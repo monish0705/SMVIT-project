@@ -14,6 +14,9 @@ class GeoProofAnalysisResponse(BaseModel):
     evidence_quality: str  # high, medium, low
     warning: Optional[str] = None
     sha256_hash: str
+    is_road_infrastructure: bool = True
+    non_road_probability: Optional[float] = None
+    road_check_message: Optional[str] = None
 
 class ReportSubmissionResponse(BaseModel):
     report_id: str
