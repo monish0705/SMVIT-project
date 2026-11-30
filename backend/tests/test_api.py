@@ -121,20 +121,24 @@ def test_real_intake_cost_estimate_and_repeat_failure(client):
     assert det2["previous_incident_id"] == inc_id
 
 
-    # 5. Non-road upload must be rejected before creating an incident (HTTP 422)
-    non_road = Image.new("RGB", (600, 400), (245, 210, 220))
-    d = ImageDraw.Draw(non_road)
-    d.rectangle([50, 50, 550, 350], fill=(255, 255, 255))
-    d.rectangle([80, 80, 250, 180], fill=(20, 140, 220))
-    nr_buf = io.BytesIO()
-    non_road.save(nr_buf, format="JPEG")
-    rej = client.post(
+    # 5. Multi-problem civic intake (e.g., garbage_dumping & water_leak) is accepted and generates tailored solution
+    civic_img = Image.new("RGB", (600, 400), (140, 120, 95))
+    c_buf = io.BytesIO()
+    civic_img.save(c_buf, format="JPEG")
+    garb = client.post(
         "/api/reports",
-        files={"image": ("indoor.jpg", nr_buf.getvalue(), "image/jpeg")},
-        data={"capture_mode": "gallery"},
+        files={"image": ("garbage.jpg", c_buf.getvalue(), "image/jpeg")},
+        data={
+            "capture_mode": "gallery",
+            "selected_category": "garbage_dumping",
+            "description": "Large overflowing garbage pile blocking footpath near market",
+        },
     )
-    assert rej.status_code == 422, rej.text
-    assert "non-road" in rej.json()["detail"].lower()
+    assert garb.status_code == 200, garb.text
+    g_json = garb.json()
+    assert g_json["category"] == "garbage_dumping"
+    g_det = client.get(f"/api/incidents/{g_json['incident_id']}").json()
+    assert "waste" in g_det["repair_cost_estimate"]["repair_method"].lower()
 
 
 def test_reverse_geocode_api(client):

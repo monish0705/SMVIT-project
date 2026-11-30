@@ -61,6 +61,10 @@ export const LiveIncidentMap: React.FC = () => {
             <option value="road_crack">Road Cracks</option>
             <option value="surface_damage">Surface Damage</option>
             <option value="manhole_depression">Manhole Depressions</option>
+            <option value="drainage_defect">Drainage Defects</option>
+            <option value="garbage_dumping">Garbage Dumping</option>
+            <option value="water_leak">Water Leaks</option>
+            <option value="streetlight_damage">Streetlights &amp; Signs</option>
           </select>
 
           <select

@@ -66,10 +66,9 @@ async def analyze_uploaded_photo_metadata(
             is_road_infra = bool(onnx_res.get("is_road_infrastructure", True))
             non_road_prob = onnx_res.get("non_road_probability")
             if not is_road_infra:
-                pct = round(float(non_road_prob or 0.0) * 100)
                 road_check_msg = (
-                    f"Non-road photograph detected ({pct}% non-road). "
-                    "Please upload a clear outdoor road, pothole, crack, or pavement photograph."
+                    "Non-road scene detected — select a civic category below (e.g., Garbage, Water Leak, or Streetlight) "
+                    "or add a short description so AI routes it to the right municipal team."
                 )
     except Exception:
         pass
@@ -95,6 +94,7 @@ async def analyze_uploaded_photo_metadata(
 async def submit_report(
     image: UploadFile = File(...),
     capture_mode: str = Form("gallery"),  # gallery, camera
+    selected_category: Optional[str] = Form(None),  # optional civic category override
     description: Optional[str] = Form(None),
     device_latitude: Optional[float] = Form(None),
     device_longitude: Optional[float] = Form(None),
@@ -173,23 +173,14 @@ async def submit_report(
         verification_status="Unverified"
     )
 
-    # 6. AI Image Analysis & Hard Non-Road Gate
+    # 6. AI Image Analysis (supports Road Defects, Garbage, Water Leaks, Streetlights & Civic Issues)
     ai_result = await analyze_defect_image(
         image_bytes=file_bytes,
         description=description,
-        image_dims=(intake_asset["width"], intake_asset["height"])
+        image_dims=(intake_asset["width"], intake_asset["height"]),
+        selected_category=selected_category,
     )
     vision_metrics = ai_result.get("vision_metrics") or {}
-    if vision_metrics.get("is_road_infrastructure") is False:
-        nr_pct = round(float(vision_metrics.get("non_road_probability") or 0.0) * 100)
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"Non-road photograph rejected ({nr_pct}% non-road). "
-                "Please upload a clear outdoor road, pothole, crack, or pavement photograph."
-            ),
-        )
-
     defect_category = ai_result.get("category", "pothole")
     visible_severity = ai_result.get("visible_severity", "medium")
 
@@ -252,11 +243,12 @@ async def submit_report(
 
     # Determine initial operational status
     is_road_infra = vision_metrics.get("is_road_infrastructure", True)
+    is_civic_non_road = defect_category in {"garbage_dumping", "water_leak", "streetlight_damage", "drainage_defect"}
     initial_status = "candidate"
     if location_status == "pending":
         initial_status = "needs_location"
-    elif not is_road_infra or repeat_prev_inc is not None:
-        initial_status = "needs_review"  # Segregated non-road or repeat patch failure within 90 days
+    elif (not is_road_infra and not is_civic_non_road) or repeat_prev_inc is not None:
+        initial_status = "needs_review"  # Uncategorized non-road or repeat patch failure within 90 days
     elif duplicate_matches and duplicate_matches[0].score >= 0.75:
         initial_status = "needs_review"  # Flag for review due to strong duplicate candidate
     elif risk_info["breakdown"]["emergency_escalation"]:

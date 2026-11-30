@@ -22,7 +22,7 @@ def calculate_incident_risk(
     # 1. Severity Score (0-100)
     sev_map = {"high": 90.0, "medium": 55.0, "low": 25.0}
     severity_score = sev_map.get(visible_severity.lower(), 50.0)
-    if "pothole" in category.lower() and severity_score >= 80:
+    if any(k in category.lower() for k in ["pothole", "water_leak", "drainage"]) and severity_score >= 80:
         severity_score = min(100.0, severity_score + 10.0)
 
     # 2. Road-user Exposure (0-100)
@@ -46,11 +46,11 @@ def calculate_incident_risk(
         criticality_score = 65.0
 
     # 4. Hazard Likelihood (0-100)
-    # Position, depth, standing water, blind spot, obstruction
+    # Position, depth, standing water, blind spot, obstruction, sanitation/electrical risk
     hazard_score = 40.0
-    if any(k in desc for k in ["water", "flooded", "rain", "rainwater", "hidden", "blind spot", "night", "dark"]):
+    if any(k in desc for k in ["water", "flooded", "rain", "rainwater", "leak", "sewage", "live wire", "spark", "hidden", "blind spot", "night", "dark", "smoke", "fire"]):
         hazard_score = 90.0
-    elif any(k in desc for k in ["deep", "sharp", "edge", "center lane", "motorcycle", "two wheeler", "swerve"]):
+    elif any(k in desc for k in ["deep", "sharp", "edge", "center lane", "motorcycle", "two wheeler", "swerve", "garbage", "overflow", "smell", "blocked", "broken pole"]):
         hazard_score = 80.0
     elif any(k in desc for k in ["shallow", "side of road", "footpath", "curb"]):
         hazard_score = 25.0

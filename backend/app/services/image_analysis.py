@@ -320,7 +320,10 @@ async def _call_external_detector(image_bytes: bytes) -> Optional[Dict[str, Any]
 
 
 async def analyze_defect_image(
-    image_bytes: bytes, description: Optional[str] = None, image_dims: tuple = (800, 600)
+    image_bytes: bytes,
+    description: Optional[str] = None,
+    image_dims: tuple = (800, 600),
+    selected_category: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Multi-stage road defect analysis:
@@ -360,18 +363,72 @@ async def analyze_defect_image(
         vm["pavement_type"] = "asphalt" if asphalt_score >= 0.45 else "concrete_or_mixed"
 
         text_low = (description or "").lower()
-        if not is_road_infra:
+        chosen_cat = (selected_category or "").strip().lower()
+        valid_civic_cats = {
+            "pothole", "road_crack", "surface_damage", "manhole_depression",
+            "drainage_defect", "garbage_dumping", "water_leak", "streetlight_damage", "other",
+        }
+        is_garbage_kw = any(k in text_low for k in ["garbage", "trash", "waste", "litter", "dump", "bin", "rubbish", "plastic", "debris"])
+        is_water_kw = any(k in text_low for k in ["water leak", "leak", "pipe", "burst", "pipeline", "seepage", "waterlog", "flood", "overflow", "sewage"])
+        is_light_kw = any(k in text_low for k in ["streetlight", "street light", "lamp", "pole", "bulb", "wire", "electric", "signboard", "broken sign"])
+        is_drain_kw = any(k in text_low for k in ["drain", "drainage", "gutter", "culvert", "clogged"])
+
+        if chosen_cat in valid_civic_cats and chosen_cat != "auto":
+            cv_result["category"] = chosen_cat
+            vm["sub_type"] = f"citizen_selected_{chosen_cat}"
+            if chosen_cat in {"garbage_dumping", "water_leak", "streetlight_damage", "drainage_defect"}:
+                severe_kw = any(w in text_low for w in ["large", "huge", "overflow", "blocked", "burst", "flood", "spark", "live wire", "dangerous", "severe"])
+                cv_result["visible_severity"] = "high" if severe_kw else "medium"
+                cv_result["confidence_score"] = round(max(0.75, cv_result["confidence_score"]), 2)
+                cv_result["visual_evidence"] = (
+                    f"CivicPulse Multi-Issue Analyzer ({onnx_res['inference_ms']}ms CPU): classified as "
+                    f"{chosen_cat.replace('_', ' ')} with pixel quality={cv_result['image_quality']} "
+                    f"(sharpness={vm.get('sharpness_variance')}); routed for municipal remediation."
+                )
+        elif is_garbage_kw:
+            cv_result["category"] = "garbage_dumping"
+            vm["sub_type"] = "solid_waste_dumping"
+            cv_result["visible_severity"] = "high" if any(w in text_low for w in ["huge", "large", "overflow", "blocked", "burning", "smoke", "smell"]) else "medium"
+            cv_result["confidence_score"] = round(max(0.76, cv_result["confidence_score"]), 2)
+            cv_result["visual_evidence"] = (
+                f"CivicPulse Multi-Issue Analyzer ({onnx_res['inference_ms']}ms CPU): identified solid waste / garbage accumulation "
+                f"(sharpness={vm.get('sharpness_variance')}); queued for BBMP mechanized waste clearance."
+            )
+        elif is_water_kw:
+            cv_result["category"] = "water_leak"
+            vm["sub_type"] = "pipeline_or_surface_leak"
+            cv_result["visible_severity"] = "high" if any(w in text_low for w in ["burst", "flood", "heavy", "main", "dangerous", "sewage"]) else "medium"
+            cv_result["confidence_score"] = round(max(0.76, cv_result["confidence_score"]), 2)
+            cv_result["visual_evidence"] = (
+                f"CivicPulse Multi-Issue Analyzer ({onnx_res['inference_ms']}ms CPU): identified water leak / flooding hazard "
+                f"(sharpness={vm.get('sharpness_variance')}); queued for BWSSB valve isolation & dewatering."
+            )
+        elif is_light_kw:
+            cv_result["category"] = "streetlight_damage"
+            vm["sub_type"] = "electrical_or_signage_fault"
+            cv_result["visible_severity"] = "high" if any(w in text_low for w in ["wire", "spark", "fallen", "dark", "accident", "dangerous"]) else "medium"
+            cv_result["confidence_score"] = round(max(0.74, cv_result["confidence_score"]), 2)
+            cv_result["visual_evidence"] = (
+                f"CivicPulse Multi-Issue Analyzer ({onnx_res['inference_ms']}ms CPU): identified streetlight / public signage fault "
+                f"(sharpness={vm.get('sharpness_variance')}); queued for BESCOM / BBMP electrical restoration."
+            )
+        elif is_drain_kw:
+            cv_result["category"] = "drainage_defect"
+            vm["sub_type"] = "blocked_stormwater_drain"
+            cv_result["visible_severity"] = "high" if any(w in text_low for w in ["overflow", "flood", "blocked", "broken"]) else "medium"
+            cv_result["confidence_score"] = round(max(0.72, cv_result["confidence_score"]), 2)
+        elif not is_road_infra:
             cv_result["category"] = "other"
             cv_result["visible_severity"] = "low"
             cv_result["detected_regions"] = []
-            vm["sub_type"] = "non_road_object"
+            vm["sub_type"] = "non_road_civic_scene"
             non_road_conf = max(nr_prob, min(0.95, 0.55 + max(0.0, nr_sim - r_sim) + max(0.0, 0.25 - r_sim)))
             cv_result["confidence_score"] = round(max(0.68, min(0.96, non_road_conf)), 2)
             cv_result["visual_evidence"] = (
-                f"Fast ONNX segregation ({onnx_res['inference_ms']}ms): non-road score={round(nr_prob * 100, 1)}% "
-                f"(road_sim={r_sim:.2f}, non_road_sim={nr_sim:.2f}); flagged as unrelated/non-pavement upload."
+                f"Fast ONNX analysis ({onnx_res['inference_ms']}ms): non-road scene ({round(nr_prob * 100, 1)}% non-road); "
+                f"queued for civic triage & operator assignment."
             )
-            cv_result["uncertainties"].insert(0, "Segregation alert: upload appears unrelated to road infrastructure.")
+            cv_result["uncertainties"].insert(0, "Non-road civic scene: verify category (e.g., garbage, water leak, streetlight) during triage.")
         elif any(k in text_low for k in ["manhole", "drain", "chamber"]):
             cv_result["category"] = "manhole_depression"
             vm["sub_type"] = "sunken_manhole"

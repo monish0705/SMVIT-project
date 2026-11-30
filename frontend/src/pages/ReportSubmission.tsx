@@ -46,6 +46,7 @@ export const ReportSubmission: React.FC = () => {
   const [geoError, setGeoError] = useState<string | null>(null);
 
   const [description, setDescription] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('auto');
   const [submitting, setSubmitting] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -300,6 +301,9 @@ export const ReportSubmission: React.FC = () => {
       const formData = new FormData();
       formData.append('image', selectedFile);
       formData.append('capture_mode', captureMode || 'gallery');
+      if (selectedCategory && selectedCategory !== 'auto') {
+        formData.append('selected_category', selectedCategory);
+      }
       if (description) formData.append('description', description);
 
       if (isManualPin && latitude && longitude) {
@@ -337,6 +341,7 @@ export const ReportSubmission: React.FC = () => {
     setGeoProofData(null);
     setSubmissionReceipt(null);
     setDescription('');
+    setSelectedCategory('auto');
     setIsManualPin(false);
     setShowMapAdjust(false);
     setErrorMsg(null);
@@ -430,9 +435,9 @@ export const ReportSubmission: React.FC = () => {
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#263746] tracking-tight">Report a Road Issue</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-[#263746] tracking-tight">Report a Civic or Road Issue</h1>
         <p className="text-xs sm:text-sm text-[#5A6B7C] mt-1">
-          Capture a live photograph or select an existing image. GeoProof separates photo EXIF location from current uploader location.
+          Upload a photograph of any municipal issue—potholes, garbage dumping, water leaks, streetlights, or drainage—for AI diagnosis and action plan.
         </p>
       </div>
 
@@ -549,14 +554,13 @@ export const ReportSubmission: React.FC = () => {
                 />
               )}
             </div>
-            {geoProofData?.is_road_infrastructure === false && (
-              <div className="p-3.5 bg-red-50 border-t border-red-200 text-xs text-[#DC4C4C] flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold">Non-Road Photograph Detected</p>
-                  <p>
-                    {geoProofData.road_check_message ||
-                      'Please tap "Replace" and upload a clear outdoor road, pothole, crack, or pavement photograph.'}
+            {geoProofData?.is_road_infrastructure === false && selectedCategory === 'auto' && (
+              <div className="p-3 bg-blue-50 border-t border-blue-200 text-xs text-[#263746] flex items-start gap-2.5">
+                <Info className="w-4 h-4 text-[#3979B7] flex-shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">Non-Road Civic Scene Detected</p>
+                  <p className="text-[#5A6B7C]">
+                    Select the issue type below (e.g., <strong>Garbage / Waste</strong>, <strong>Water Leak</strong>, or <strong>Streetlight / Sign</strong>) or describe the problem so AI generates the right solution.
                   </p>
                 </div>
               </div>
@@ -681,16 +685,52 @@ export const ReportSubmission: React.FC = () => {
             )}
           </div>
 
+          {/* Civic Problem Category Selector */}
+          <div className="bg-white rounded-xl border border-[#DDE4EC] p-4 space-y-2.5 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-[#263746]">Issue Category</label>
+              <span className="text-[11px] text-[#5A6B7C]">Auto-detect or pick specific problem</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'auto', label: 'Auto-Detect (AI)' },
+                { id: 'pothole', label: 'Pothole / Road' },
+                { id: 'road_crack', label: 'Road Crack' },
+                { id: 'garbage_dumping', label: 'Garbage / Waste' },
+                { id: 'water_leak', label: 'Water Leak' },
+                { id: 'streetlight_damage', label: 'Streetlight / Sign' },
+                { id: 'drainage_defect', label: 'Drainage' },
+                { id: 'other', label: 'Other Issue' },
+              ].map((cat) => {
+                const active = selectedCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
+                      active
+                        ? 'bg-[#167C80] text-white border-[#167C80]'
+                        : 'bg-[#F6F8FA] text-[#263746] border-[#DDE4EC] hover:bg-slate-100'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Description */}
           <div className="bg-white rounded-xl border border-[#DDE4EC] p-4 space-y-2 shadow-sm">
             <label className="text-xs font-semibold text-[#263746] block">
-              Defect Description &amp; Nearby Landmark (Optional)
+              Issue Description &amp; Nearby Landmark (Optional)
             </label>
             <textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Deep pothole in left bus lane opposite Metro pillar 42, rainwater accumulating."
+              placeholder="e.g. Overflowing garbage pile blocking footpath, burst water pipe near junction, broken streetlight, or deep pothole."
               className="w-full bg-[#F6F8FA] border border-[#DDE4EC] text-xs text-[#263746] rounded-lg p-3 focus:outline-none focus:border-[#167C80]"
             />
           </div>
@@ -699,7 +739,7 @@ export const ReportSubmission: React.FC = () => {
           <div className="flex flex-col sm:flex-row gap-2.5">
             <button
               type="submit"
-              disabled={submitting || analyzingMetadata || savingDraft || geoProofData?.is_road_infrastructure === false}
+              disabled={submitting || analyzingMetadata || savingDraft}
               className="flex-1 py-3 px-4 rounded-xl bg-[#167C80] hover:bg-[#116265] disabled:opacity-60 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2"
             >
               {submitting ? (
@@ -715,7 +755,7 @@ export const ReportSubmission: React.FC = () => {
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Submit Road Report</span>
+                  <span>Submit Civic Report</span>
                 </>
               )}
             </button>

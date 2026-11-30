@@ -73,7 +73,7 @@ async def analyze_road_image_with_openai(
         "{\n"
         '  "is_road_infrastructure": true,\n'
         '  "segregation_label": "road_infrastructure" | "non_road_scene" | "unclear_obstructed",\n'
-        '  "category": "pothole" | "road_crack" | "surface_damage" | "manhole_depression" | "drainage_defect" | "other",\n'
+        '  "category": "pothole" | "road_crack" | "surface_damage" | "manhole_depression" | "drainage_defect" | "garbage_dumping" | "water_leak" | "streetlight_damage" | "other",\n'
         '  "sub_type": "deep_pothole" | "shallow_pothole" | "alligator_crack" | "longitudinal_crack" | "transverse_crack" | "edge_drop_off" | "raveling_surface" | "sunken_manhole" | "waterlogged_drain" | "intact_road" | "non_road_object",\n'
         '  "pavement_type": "asphalt" | "concrete" | "paver_block" | "unpaved" | "unknown",\n'
         '  "visible_severity": "high" | "medium" | "low",\n'

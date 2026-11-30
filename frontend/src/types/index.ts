@@ -35,6 +35,9 @@ export type DefectCategory =
   | 'surface_damage'
   | 'manhole_depression'
   | 'drainage_defect'
+  | 'garbage_dumping'
+  | 'water_leak'
+  | 'streetlight_damage'
   | 'other';
 
 export type LocationSource = 

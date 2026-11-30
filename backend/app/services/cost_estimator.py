@@ -65,8 +65,26 @@ def estimate_repair_scope_and_cost(
         crew_size = 4
         est_hours = 3.5
         unit_rate = 2100
+    elif cat == "garbage_dumping":
+        method = "BBMP Mechanized Waste Clearance, Tipping Compactor Haul & Disinfectant Sanitization"
+        depth_mm = 25
+        crew_size = 4 if sev == "high" else 3
+        est_hours = 2.5 if sev == "high" else 1.5
+        unit_rate = 950
+    elif cat == "water_leak":
+        method = "BWSSB Main/Valve Isolation, Pipe Joint Sealing, Dewatering & Trench Backfill"
+        depth_mm = 90
+        crew_size = 4
+        est_hours = 4.0 if sev == "high" else 2.5
+        unit_rate = 2400
+    elif cat == "streetlight_damage":
+        method = "BESCOM / BBMP Aerial Bucket Inspection, LED Luminaire / Pole Wiring & Signage Restoration"
+        depth_mm = 40
+        crew_size = 2
+        est_hours = 2.0
+        unit_rate = 1650
     else:
-        method = "Surface Milling + 30mm Bituminous Seal Coat" if pavement_type == "asphalt" else "Pavement Joint Resurfacing"
+        method = "Surface Milling + 30mm Bituminous Seal Coat" if pavement_type == "asphalt" else "Civic Site Inspection & Targeted Remediation"
         depth_mm = 35
         crew_size = 3
         est_hours = 2.5
