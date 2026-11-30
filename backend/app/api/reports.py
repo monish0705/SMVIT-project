@@ -151,10 +151,14 @@ async def submit_report(
     if latitude and longitude:
         readable_address = await reverse_geocode(latitude, longitude)
 
-    # 4. Generate Identifiers
-    count_inc = db.query(Incident).count() + 1001
-    incident_num = f"INF-{count_inc}"
-    obs_num = f"REP-{count_inc}"
+    # 4. Generate Collision-Free Identifiers
+    next_num = db.query(Incident).count() + 1001
+    existing_nums = {row[0] for row in db.query(Incident.incident_number).all()}
+    existing_obs = {row[0] for row in db.query(Observation.observation_number).all()}
+    while f"INF-{next_num}" in existing_nums or f"REP-{next_num}" in existing_obs:
+        next_num += 1
+    incident_num = f"INF-{next_num}"
+    obs_num = f"REP-{next_num}"
 
     # 5. Process Image & GeoProof Watermark
     time_claim = exif.claimed_capture_time or datetime.now(timezone.utc)

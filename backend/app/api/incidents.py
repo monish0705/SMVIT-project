@@ -242,7 +242,11 @@ def get_map_incidents(
     db: Session = Depends(get_db)
 ):
     """Retrieve spatial records with provenance for interactive Leaflet operations map."""
-    query = db.query(Incident).filter(Incident.latitude.isnot(None), Incident.longitude.isnot(None))
+    query = (
+        db.query(Incident)
+        .options(selectinload(Incident.evidence_assets))
+        .filter(Incident.latitude.isnot(None), Incident.longitude.isnot(None))
+    )
     if category:
         query = query.filter(Incident.category == category)
     if status_filter:
@@ -640,15 +644,50 @@ def create_draft_work_order(
         raise HTTPException(status_code=404, detail="Incident not found.")
 
     count = db.query(WorkOrder).count() + 101
+    existing_wo = {row[0] for row in db.query(WorkOrder.work_order_number).all()}
+    while f"WO-{count}" in existing_wo:
+        count += 1
     wo_num = f"WO-{count}"
 
-    default_checklist = wo_data.checklist or [
-        {"item": "Traffic safety cordon established", "completed": False},
-        {"item": "Surface debris cleared and perimeter squared", "completed": False},
-        {"item": "Bitumen binder applied", "completed": False},
-        {"item": "Hot mix asphalt compacted", "completed": False},
-        {"item": "After-repair photo captured with GeoProof", "completed": False}
-    ]
+    cat_low = (inc.category or "").lower()
+    if cat_low == "garbage_dumping":
+        category_checklist = [
+            {"item": "Zone waste boundary & clear loose litter", "completed": False},
+            {"item": "Load solid waste into BBMP compactor truck", "completed": False},
+            {"item": "Apply disinfectant & odor-control spray", "completed": False},
+            {"item": "Capture cleared site photo with GeoProof", "completed": False},
+        ]
+    elif cat_low == "water_leak":
+        category_checklist = [
+            {"item": "Isolate BWSSB supply valve & barricade trench", "completed": False},
+            {"item": "Dewater standing pool & expose pipe joint", "completed": False},
+            {"item": "Seal/replace damaged pipe section & pressure test", "completed": False},
+            {"item": "Backfill trench & capture repair photo with GeoProof", "completed": False},
+        ]
+    elif cat_low == "streetlight_damage":
+        category_checklist = [
+            {"item": "Isolate circuit breaker & verify zero live voltage", "completed": False},
+            {"item": "Inspect pole structural anchor & wiring conduit", "completed": False},
+            {"item": "Replace LED luminaire / broken signage fixture", "completed": False},
+            {"item": "Capture operational repair photo with GeoProof", "completed": False},
+        ]
+    elif cat_low == "drainage_defect":
+        category_checklist = [
+            {"item": "Barricade stormwater opening & clear silt blockage", "completed": False},
+            {"item": "Inspect grate/culvert structural integrity", "completed": False},
+            {"item": "Reset concrete collar / replace damaged grate", "completed": False},
+            {"item": "Capture cleared drain photo with GeoProof", "completed": False},
+        ]
+    else:
+        category_checklist = [
+            {"item": "Traffic safety cordon established", "completed": False},
+            {"item": "Surface debris cleared and perimeter squared", "completed": False},
+            {"item": "Bitumen binder applied", "completed": False},
+            {"item": "Hot mix asphalt compacted", "completed": False},
+            {"item": "After-repair photo captured with GeoProof", "completed": False},
+        ]
+
+    default_checklist = wo_data.checklist or category_checklist
 
     work_order = WorkOrder(
         work_order_number=wo_num,
@@ -710,10 +749,24 @@ async def upload_repair_resolution_evidence(
         verification_status="Pending Resolution Review"
     )
 
+    # Generate guaranteed-unique repair observation number (supports multiple/re-submitted repair photos)
+    base_rep = f"REP-REPAIR-{inc.incident_number.replace('INF-', '')}"
+    rep_obs_num = base_rep
+    suffix_idx = 2
+    existing_rep_nums = {
+        row[0]
+        for row in db.query(Observation.observation_number)
+        .filter(Observation.observation_number.like(f"{base_rep}%"))
+        .all()
+    }
+    while rep_obs_num in existing_rep_nums:
+        rep_obs_num = f"{base_rep}-{suffix_idx}"
+        suffix_idx += 1
+
     # Create repair observation & asset
     obs = Observation(
         incident_id=inc.id,
-        observation_number=f"REP-REPAIR-{inc.incident_number[-4:]}",
+        observation_number=rep_obs_num,
         source_type="contractor_repair_proof",
         capture_mode="camera",
         description=f"Repair completion evidence submitted: {notes or 'Surface restoration claimed'}",

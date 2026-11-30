@@ -90,12 +90,21 @@ def test_real_intake_cost_estimate_and_repeat_failure(client):
         headers={"Authorization": f"Bearer {op_tok}"},
         json={"decision": "verify_field", "reason": "Confirmed on site"},
     )
-    client.post(
+    r1 = client.post(
         f"/api/incidents/{inc_id}/resolution-evidence",
         headers={"Authorization": f"Bearer {op_tok}"},
         files={"image": ("after.jpg", _make_sample_pothole_jpeg(), "image/jpeg")},
         data={"notes": "Patched"},
     )
+    assert r1.status_code == 200, r1.text
+    # Re-submitting another repair photo must not crash on duplicate REP-REPAIR observation_number
+    r2 = client.post(
+        f"/api/incidents/{inc_id}/resolution-evidence",
+        headers={"Authorization": f"Bearer {op_tok}"},
+        files={"image": ("after2.jpg", _make_sample_pothole_jpeg(), "image/jpeg")},
+        data={"notes": "Updated repair photo"},
+    )
+    assert r2.status_code == 200, r2.text
     cl = client.post(
         f"/api/incidents/{inc_id}/verify-resolution",
         headers={"Authorization": f"Bearer {op_tok}"},
