@@ -656,7 +656,7 @@ export const IncidentDetails: React.FC = () => {
                 {visionMetrics.pothole_probability !== undefined && (
                   <div className="p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC] space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[#5A6B7C]">
-                      <span>4-Class ONNX Probabilities</span>
+                      <span>{visionMetrics.garbage_probability !== undefined ? '5-Class' : '4-Class'} ONNX Probabilities</span>
                       {visionMetrics.inference_ms !== undefined && (
                         <span className="font-mono text-[#167C80]">{visionMetrics.inference_ms} ms CPU</span>
                       )}
@@ -664,6 +664,9 @@ export const IncidentDetails: React.FC = () => {
                     {[
                       { label: 'Pothole', val: visionMetrics.pothole_probability, color: '#DC4C4C' },
                       { label: 'Road Damage', val: visionMetrics.road_damage_probability ?? 0, color: '#D99A32' },
+                      ...(visionMetrics.garbage_probability !== undefined
+                        ? [{ label: 'Garbage Dumping', val: visionMetrics.garbage_probability, color: '#8B5CF6' }]
+                        : []),
                       { label: 'Normal Road', val: visionMetrics.normal_road_probability ?? 0, color: '#39866A' },
                       { label: 'Non-Road', val: visionMetrics.non_road_probability ?? 0, color: '#64748B' }
                     ].map((row) => {

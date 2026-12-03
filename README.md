@@ -5,8 +5,8 @@
 ### AI-Powered Road Infrastructure Failure Intelligence, GeoProof Verification & Municipal Operations Platform
 
 [![Live Deployment](https://img.shields.io/badge/Live%20App-smvit--project.vercel.app-167C80?style=for-the-badge&logo=vercel&logoColor=white)](https://smvit-project.vercel.app/)
-[![ONNX Accuracy](https://img.shields.io/badge/ONNX%20Accuracy-95.19%25%20(4--Class)-39866A?style=for-the-badge&logo=onnx&logoColor=white)](#-ai--computer-vision-pipeline)
-[![Inference Speed](https://img.shields.io/badge/CPU%20Inference-2.17%20ms-3979B7?style=for-the-badge)](#-ai--computer-vision-pipeline)
+[![ONNX Accuracy](https://img.shields.io/badge/ONNX%20Accuracy-92.17%25%20(5--Class%20India)-39866A?style=for-the-badge&logo=onnx&logoColor=white)](#-ai--computer-vision-pipeline)
+[![Inference Speed](https://img.shields.io/badge/CPU%20Inference-2.06%20ms-3979B7?style=for-the-badge)](#-ai--computer-vision-pipeline)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20PostgreSQL-172B3A?style=for-the-badge&logo=fastapi&logoColor=white)](#-tech-stack)
 [![React PWA](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite%20PWA-167C80?style=for-the-badge&logo=react&logoColor=white)](#-tech-stack)
 
@@ -45,7 +45,7 @@ flowchart LR
 
   subgraph Backend["FastAPI + ML Engine (Python 3.12)"]
     AUTH["JWT + bcrypt RBAC"]
-    ONNX["CivicPulse-MobileNetV3-RoadNet v3 (ONNX 2.17ms)"]
+    ONNX["CivicPulse-MobileNetV3-RoadNet v4 (ONNX 2.06ms)"]
     GEO["GeoProof EXIF + SHA-256 + dHash"]
     RISK["5-Factor Risk + INR Cost Estimator"]
     SLA["Duplicate + 90-Day Repeat-Failure Tracker"]
@@ -97,27 +97,26 @@ Production mode (`VITE_DEMO_MODE=false`) gates demo role switchers and protects 
 
 ## AI & Computer Vision Pipeline
 
-### 1. Custom Kaggle-Trained 4-Class ONNX Model (`CivicPulse-MobileNetV3-RoadNet` v3.0.0)
-Trained offline via [`backend/train_pothole_model.py`](./backend/train_pothole_model.py) using **MobileNetV3-Large** across **4 classes** (`normal_road`, `pothole`, `road_damage`, `non_road`) on **3,114 curated images across 2,697 unique base scenes** (`programmerrdai/road-issues-detection-dataset` + `sachinpatel21/pothole-image-dataset` + `atulyakumar98/pothole-detection-dataset`, with **4,177** Roboflow cutout artifacts removed and **strict group-level splitting** for zero augmentation leakage), exported to a self-contained **12.27 MB** ONNX model ([`pothole_mobilenetv3.onnx`](./backend/app/ml_models/pothole_mobilenetv3.onnx)):
+### 1. Custom Indian-Trained 5-Class ONNX Model (`CivicPulse-MobileNetV3-RoadNet` v4.0.0)
+Trained offline via [`backend/train_pothole_model.py`](./backend/train_pothole_model.py) using **MobileNetV3-Large** across **5 civic & road classes** (`normal_road`, `pothole`, `road_damage`, `garbage_dumping`, `non_road`) on **6,755 curated images across 6,641 unique scenes**—anchored in real Indian road & civic surveys (`vidishbijalwan/rdd2022-india-pothole-d40` + Mendeley `zndzygc3p3/2` Pune QR4Change Indian Roads & Garbage + `programmerrdai/road-issues-detection-dataset` + `sachinpatel21` + `atulyakumar98`, with **4,252** Roboflow cutout artifacts removed and **strict group-level splitting** for zero leakage)—exported to a self-contained **12.27 MB** ONNX model ([`pothole_mobilenetv3.onnx`](./backend/app/ml_models/pothole_mobilenetv3.onnx)):
 
 | Metric | Measured Result | Details |
 | :--- | :---: | :--- |
-| **4-Class Validation Accuracy** | **95.19%** | Zero-leakage group-stratified split (`2,574` train / `540` unseen val scenes) |
-| **Weighted F1 / Macro F1** | **0.9521 / 0.8901** | OvR Macro ROC-AUC: **0.9904** (`960-dim` MobileNetV3-Large backbone) |
-| **CPU Inference Latency** | **2.17 ms** (avg) | ~3–6 ms full-frame classification; ~26–30 ms with batched 3&times;2 CNN crop boxes |
-| **Dual-Centroid Segregation** | **99.41% Non-Road Rejected** | Combines explicit `non_road` softmax + `road_centroid` vs `non_road_centroid` margin (`99.19%` roads kept) |
+| **5-Class Validation Accuracy** | **92.17%** | Zero-leakage group-stratified split (`5,426` train / `1,329` unseen val scenes) |
+| **Weighted F1 / Macro F1** | **0.9227 / 0.9175** | OvR Macro ROC-AUC: **0.9908** (`960-dim` MobileNetV3-Large backbone) |
+| **CPU Inference Latency** | **2.06 ms** (avg) | ~3–6 ms full-frame classification; ~26–30 ms with batched 3&times;2 CNN crop boxes |
+| **Multi-Civic Scope** | **5 Visual + Text Classes** | Visually detects Indian potholes, color cracks, and garbage heaps + keyword/category routing for Water Leaks & Streetlights |
 
 <details>
-<summary><strong>View 4-Class Validation Breakdown &amp; Live System State</strong></summary>
+<summary><strong>View 5-Class Zero-Leakage Validation Breakdown</strong></summary>
 
 | Class Label | Precision | Recall | F1 Score | Val Support | Production Mapping |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **`normal_road`** | 94.52% | 98.57% | 0.9650 | 70 | Intact pavement (`other` with zero spurious CV boxes) |
-| **`pothole`** | 97.37% | 94.87% | 0.9610 | 273 | `pothole` + batched 3&times;2 CNN spatial crop regions |
-| **`road_damage`** | 64.29% | 66.67% | 0.6545 | 27 | `road_crack` / `surface_damage` + crack density check |
-| **`non_road`** | 97.11% | 98.82% | 0.9796 | 170 | Segregated (`is_road_infrastructure=false`, zero CV boxes) |
-
-- **Live Production Snapshot (`smvit-project.vercel.app`):** `SEED_DEMO_DATA=false` (Real-World Data Mode), `5` live citizen/field incidents (`0` synthetic demo rows), `6` provisioned team/citizen accounts, and live 4-class probability + centroid similarity telemetry visible in both **Admin Settings** (`/settings`) and **Incident Dossiers** (`/incidents/:id`).
+| **`normal_road`** | 94.49% | 96.96% | 0.9571 | 230 | Intact Indian pavement (`other` with zero spurious CV boxes) |
+| **`pothole`** | 95.77% | 89.12% | 0.9232 | 533 | `pothole` + batched 3&times;2 CNN spatial crop regions |
+| **`road_damage`** | 75.00% | 85.98% | 0.8011 | 164 | `road_crack` / `surface_damage` (trained on color RDD2022 India cracks) |
+| **`garbage_dumping`** | 95.31% | 98.39% | 0.9683 | 186 | Auto-detected `garbage_dumping` &rarr; BBMP waste clearance plan |
+| **`non_road`** | 93.55% | 93.98% | 0.9376 | 216 | Non-road civic/urban scenes &rarr; category selector or triage |
 
 </details>
 

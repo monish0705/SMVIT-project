@@ -342,19 +342,22 @@ async def analyze_defect_image(
         p_prob = onnx_res["pothole_probability"]
         n_prob = onnx_res["normal_road_probability"]
         d_prob = onnx_res.get("road_damage_probability", 0.0)
+        g_prob = onnx_res.get("garbage_probability", 0.0)
         nr_prob = onnx_res.get("non_road_probability", 0.0)
         r_sim = onnx_res["road_embedding_similarity"]
         nr_sim = onnx_res.get("non_road_embedding_similarity", 0.0)
         is_road_infra = bool(onnx_res.get("is_road_infrastructure", r_sim >= 0.18))
+        is_garbage_visual = bool(onnx_res.get("is_garbage_detected", False))
         vm = cv_result["vision_metrics"]
         asphalt_score = float(vm.get("asphalt_likelihood", 0.5))
         crack_pct = float(vm.get("crack_edge_area_pct", 0.0))
 
         vm["is_road_infrastructure"] = is_road_infra
-        vm["segregation_label"] = "road_infrastructure" if is_road_infra else "non_road_scene"
+        vm["segregation_label"] = "road_infrastructure" if is_road_infra else ("civic_garbage_dump" if is_garbage_visual else "non_road_scene")
         vm["pothole_probability"] = p_prob
         vm["normal_road_probability"] = n_prob
         vm["road_damage_probability"] = d_prob
+        vm["garbage_probability"] = g_prob
         vm["non_road_probability"] = nr_prob
         vm["road_embedding_similarity"] = r_sim
         vm["non_road_embedding_similarity"] = nr_sim
@@ -385,14 +388,20 @@ async def analyze_defect_image(
                     f"{chosen_cat.replace('_', ' ')} with pixel quality={cv_result['image_quality']} "
                     f"(sharpness={vm.get('sharpness_variance')}); routed for municipal remediation."
                 )
-        elif is_garbage_kw:
+        elif is_garbage_kw or is_garbage_visual:
             cv_result["category"] = "garbage_dumping"
             vm["sub_type"] = "solid_waste_dumping"
-            cv_result["visible_severity"] = "high" if any(w in text_low for w in ["huge", "large", "overflow", "blocked", "burning", "smoke", "smell"]) else "medium"
-            cv_result["confidence_score"] = round(max(0.76, cv_result["confidence_score"]), 2)
+            is_high_garb = (
+                g_prob >= 0.78 and len(onnx_res["detected_regions"]) >= 2
+            ) or any(w in text_low for w in ["huge", "large", "overflow", "blocked", "burning", "smoke", "smell"])
+            cv_result["visible_severity"] = "high" if is_high_garb else "medium"
+            cv_result["confidence_score"] = round(max(0.76, g_prob, cv_result["confidence_score"]), 2)
+            if onnx_res["detected_regions"]:
+                cv_result["detected_regions"] = onnx_res["detected_regions"]
             cv_result["visual_evidence"] = (
-                f"CivicPulse Multi-Issue Analyzer ({onnx_res['inference_ms']}ms CPU): identified solid waste / garbage accumulation "
-                f"(sharpness={vm.get('sharpness_variance')}); queued for BBMP mechanized waste clearance."
+                f"CivicPulse-MobileNetV3-RoadNet v4 ({onnx_res['inference_ms']}ms CPU): detected solid waste / garbage accumulation "
+                f"(p={round(max(g_prob, 0.76) * 100, 1)}%, {len(cv_result['detected_regions'])} localized region(s)); "
+                f"queued for BBMP mechanized waste clearance."
             )
         elif is_water_kw:
             cv_result["category"] = "water_leak"
@@ -455,7 +464,7 @@ async def analyze_defect_image(
                 f"signature (p={round(p_prob * 100, 1)}%, {len(cv_result['detected_regions'])} localized region(s), "
                 f"sharpness={vm.get('sharpness_variance')})."
             )
-        elif d_prob >= 0.40 or crack_pct >= 8.0 or any(k in text_low for k in ["crack", "alligator", "fissure"]):
+        elif d_prob >= 0.40 or (crack_pct >= 12.0 and n_prob < 0.80) or any(k in text_low for k in ["crack", "alligator", "fissure"]):
             is_crack = crack_pct >= 5.0 or any(k in text_low for k in ["crack", "alligator", "fissure"])
             cv_result["category"] = "road_crack" if is_crack else "surface_damage"
             severe_kw = any(

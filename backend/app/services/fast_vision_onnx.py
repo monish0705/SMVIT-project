@@ -57,9 +57,9 @@ def get_model_benchmark_info() -> Dict[str, Any]:
         return {
             "available": ONNX_PATH.exists(),
             "model_name": data.get("model_name", "CivicPulse-MobileNetV3-RoadNet"),
-            "model_version": data.get("model_version", "3.0.0"),
+            "model_version": data.get("model_version", "4.0.0"),
             "backbone": data.get("backbone", "MobileNetV3-Large"),
-            "classes": data.get("classes", ["normal_road", "pothole", "road_damage", "non_road"]),
+            "classes": data.get("classes", ["normal_road", "pothole", "road_damage", "garbage_dumping", "non_road"]),
             "dataset": data.get("dataset"),
             "dataset_counts": data.get("dataset_counts"),
             "train_samples": data.get("train_samples"),
@@ -102,8 +102,8 @@ def _softmax(logits):
 def predict_road_defect_onnx(image_bytes: bytes) -> Optional[Dict[str, Any]]:
     """
     Run ultra-fast local ONNX MobileNetV3 inference + spatial crop localization.
-    Supports 4-class (normal_road, pothole, road_damage, non_road) and legacy 2-class weights,
-    returning class probabilities, dual-centroid segregation scores, bounding boxes, and latency (ms).
+    Supports 5-class (normal_road, pothole, road_damage, garbage_dumping, non_road),
+    4-class, and legacy 2-class weights.
     """
     sess, meta = _get_session()
     if sess is None:
@@ -125,11 +125,12 @@ def predict_road_defect_onnx(image_bytes: bytes) -> Optional[Dict[str, Any]]:
         logits, feats = sess.run(None, {"input": full_batch})
         probs = _softmax(logits)[0]
 
+        n_cls = len(probs)
         normal_prob = float(probs[0])
         pothole_prob = float(probs[1])
-        is_multiclass = len(probs) >= 4
-        road_damage_prob = float(probs[2]) if is_multiclass else 0.0
-        non_road_prob = float(probs[3]) if is_multiclass else 0.0
+        road_damage_prob = float(probs[2]) if n_cls >= 4 else 0.0
+        garbage_prob = float(probs[3]) if n_cls >= 5 else 0.0
+        non_road_prob = float(probs[4]) if n_cls >= 5 else (float(probs[3]) if n_cls == 4 else 0.0)
 
         # Compute cosine similarities against calibrated Road and Non-Road centroids
         f_vec = feats[0]
@@ -147,20 +148,25 @@ def predict_road_defect_onnx(image_bytes: bytes) -> Optional[Dict[str, Any]]:
             nr_vec = np.asarray(non_road_centroid, dtype=np.float32)
             non_road_sim = float(np.dot(f_norm, nr_vec))
 
-        if is_multiclass and non_road_centroid:
+        is_garbage_pred = (n_cls >= 5) and (garbage_prob >= 0.45) and (
+            garbage_prob >= max(pothole_prob, road_damage_prob, normal_prob)
+        )
+        if n_cls >= 4 and non_road_centroid:
             is_road_infra = (non_road_prob < 0.42) and (road_sim >= 0.16) and (non_road_sim <= road_sim + 0.06)
         else:
             is_road_infra = road_sim >= 0.18
 
         classes = (meta or {}).get("classes") or (
-            ["normal_road", "pothole", "road_damage", "non_road"] if is_multiclass else ["normal_road", "pothole"]
+            ["normal_road", "pothole", "road_damage", "garbage_dumping", "non_road"]
+            if n_cls >= 5
+            else (["normal_road", "pothole", "road_damage", "non_road"] if n_cls == 4 else ["normal_road", "pothole"])
         )
         predicted_class = classes[int(np.argmax(probs))]
 
-        # Spatial 3x2 grid localization in one fast batched ONNX call when defect signal is present on a road scene
+        # Spatial 3x2 grid localization in one fast batched ONNX call for potholes, cracks, or garbage heaps
         detected_regions: List[Dict[str, Any]] = []
-        defect_signal = pothole_prob + road_damage_prob
-        if is_road_infra and defect_signal >= 0.32 and w >= 120 and h >= 90:
+        issue_signal = pothole_prob + road_damage_prob + garbage_prob
+        if (is_road_infra or is_garbage_pred) and issue_signal >= 0.32 and w >= 120 and h >= 90:
             grid_boxes: List[Tuple[float, float, float, float]] = [
                 (0.0, 0.05, 0.45, 0.55),
                 (0.28, 0.05, 0.44, 0.55),
@@ -178,11 +184,18 @@ def predict_road_defect_onnx(image_bytes: bytes) -> Optional[Dict[str, Any]]:
             crop_probs = _softmax(crop_logits)
             for idx_box, (gx, gy, gw, gh) in enumerate(grid_boxes):
                 cp_val = float(crop_probs[idx_box, 1])
-                cd_val = float(crop_probs[idx_box, 2]) if is_multiclass else 0.0
-                cnr_val = float(crop_probs[idx_box, 3]) if is_multiclass else 0.0
+                cd_val = float(crop_probs[idx_box, 2]) if n_cls >= 4 else 0.0
+                cg_val = float(crop_probs[idx_box, 3]) if n_cls >= 5 else 0.0
+                cnr_val = float(crop_probs[idx_box, 4]) if n_cls >= 5 else (float(crop_probs[idx_box, 3]) if n_cls == 4 else 0.0)
                 if cnr_val >= 0.45:
                     continue
-                if cp_val >= 0.46 and cp_val >= cd_val:
+                if cg_val >= 0.48 and cg_val >= max(cp_val, cd_val):
+                    detected_regions.append({
+                        "label": "garbage_cnn_detection",
+                        "confidence": round(cg_val, 2),
+                        "bbox": [round(gx, 3), round(gy, 3), round(gw, 3), round(gh, 3)],
+                    })
+                elif cp_val >= 0.46 and cp_val >= cd_val:
                     detected_regions.append({
                         "label": "pothole_cnn_detection",
                         "confidence": round(cp_val, 2),
@@ -203,15 +216,17 @@ def predict_road_defect_onnx(image_bytes: bytes) -> Optional[Dict[str, Any]]:
             "pothole_probability": round(pothole_prob, 4),
             "normal_road_probability": round(normal_prob, 4),
             "road_damage_probability": round(road_damage_prob, 4),
+            "garbage_probability": round(garbage_prob, 4),
             "non_road_probability": round(non_road_prob, 4),
             "road_embedding_similarity": round(road_sim, 4),
             "non_road_embedding_similarity": round(non_road_sim, 4),
             "is_road_infrastructure": is_road_infra,
+            "is_garbage_detected": is_garbage_pred,
             "predicted_class": predicted_class,
             "detected_regions": detected_regions,
             "inference_ms": latency_ms,
             "model_name": (meta or {}).get("model_name", "CivicPulse-MobileNetV3-RoadNet"),
-            "model_version": (meta or {}).get("model_version", "3.0.0"),
+            "model_version": (meta or {}).get("model_version", "4.0.0"),
         }
     except Exception as exc:
         logger.warning("ONNX road inference failed: %s", exc)

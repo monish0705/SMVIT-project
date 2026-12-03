@@ -138,7 +138,7 @@ export const SettingsPage: React.FC = () => {
             </div>
             {settingsStatus?.onnx_model_benchmark?.available && (
               <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-[#167C80] border border-teal-200">
-                v{settingsStatus.onnx_model_benchmark.model_version || '3.0.0'} &middot; {settingsStatus.onnx_model_benchmark.backbone || 'MobileNetV3-Large'}
+                v{settingsStatus.onnx_model_benchmark.model_version || '4.0.0'} &middot; {settingsStatus.onnx_model_benchmark.backbone || 'MobileNetV3-Large'}
               </span>
             )}
           </div>
@@ -187,7 +187,9 @@ export const SettingsPage: React.FC = () => {
                 {settingsStatus.onnx_model_benchmark.validation_metrics.per_class && (
                   <div className="p-2.5 rounded-lg bg-[#F6F8FA] border border-[#DDE4EC] space-y-2">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-[#263746]">4-Class Zero-Leakage Validation Performance</span>
+                      <span className="font-semibold text-[#263746]">
+                        {settingsStatus.onnx_model_benchmark.classes?.length || 5}-Class Zero-Leakage Validation Performance
+                      </span>
                       <span className="font-mono text-[#5A6B7C]">
                         {settingsStatus.onnx_model_benchmark.train_samples} train / {settingsStatus.onnx_model_benchmark.val_samples} val
                       </span>
